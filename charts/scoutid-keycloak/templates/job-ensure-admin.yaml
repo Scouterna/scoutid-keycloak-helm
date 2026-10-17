@@ -1,4 +1,5 @@
-{{- if .Values.admin.ensurePermanentAdmin.enabled }}
+{{- /* Skipped with no replicas, like the config-cli Job: nothing to talk to. */}}
+{{- if and .Values.admin.ensurePermanentAdmin.enabled (gt (int .Values.replicaCount) 0) }}
 apiVersion: batch/v1
 kind: Job
 metadata:

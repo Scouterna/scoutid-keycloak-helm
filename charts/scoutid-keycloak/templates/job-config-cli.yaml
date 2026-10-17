@@ -1,4 +1,5 @@
-{{- if or .Values.scoutid.enabled .Values.configCli.enabled }}
+{{- /* With no replicas there is no Keycloak to configure; the Job would retry until backoffLimit. */}}
+{{- if and (or .Values.scoutid.enabled .Values.configCli.enabled) (gt (int .Values.replicaCount) 0) }}
 {{- $cmName := default (printf "%s-realm-config" (include "scoutid-keycloak.fullname" .)) .Values.configCli.existingConfigMap }}
 apiVersion: batch/v1
 kind: Job

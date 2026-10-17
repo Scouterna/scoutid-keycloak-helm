@@ -537,10 +537,16 @@ after completion and then reported `OutOfSync/Missing` forever. Either set a hoo
 
 | Value | Default | Notes |
 |---|---|---|
-| `replicaCount` | `1` | |
+| `replicaCount` | `1` | `0` stops Keycloak and skips both Jobs |
 | `cache.enabled` | `false` | `KC_CACHE=ispn` + JGroups discovery |
 | `cache.stack` | `kubernetes` | |
 | `cache.jgroupsPort` | `7800` | Container port and headless Service port |
+
+`replicaCount: 0` keeps an environment installed but stopped, declared in Git
+rather than by `kubectl scale`, so ArgoCD reports it Synced. The config-cli and
+ensure-admin Jobs are not rendered then: they need a running Keycloak, and as
+hooks they would hold the sync open until `backoffLimit` gave up. Setting it back
+to `1` starts Keycloak and runs them again.
 
 `replicaCount > 1` without `cache.enabled` is rejected at render time. Without
 Infinispan replication each replica keeps its own session cache, so users are logged
