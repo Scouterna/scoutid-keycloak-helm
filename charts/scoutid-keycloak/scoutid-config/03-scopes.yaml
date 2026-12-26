@@ -15,6 +15,14 @@ clientScopes:
   - name: profile
     protocol: openid-connect
     protocolMappers:
+      # `sub` normally comes from the basic scope. A client registered with an explicit scope list
+      # that lacks basic (e.g. only profile and email) would get access tokens without it.
+      - name: sub
+        protocol: openid-connect
+        protocolMapper: oidc-sub-mapper
+        config:
+          access.token.claim: "true"
+          introspection.token.claim: "true"
       # Standard Keycloak profile mappers (provider sets firstName, lastName, username)
       - name: username
         protocol: openid-connect
