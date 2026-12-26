@@ -76,6 +76,7 @@ def main():
     failed = False
     claims = set()
     realms = set()
+    sub_in_profile = False
 
     for name, body in sorted(data.items()):
         inner = yaml.safe_load(body)  # must survive Helm's indentation
@@ -85,6 +86,9 @@ def main():
             continue
         realms.add(inner["realm"])
         for scope in inner.get("clientScopes", []):
+            if scope["name"] == "profile" and any(
+                    m.get("protocolMapper") == "oidc-sub-mapper" for m in scope.get("protocolMappers", [])):
+                sub_in_profile = True
             for mapper in scope.get("protocolMappers", []):
                 claim = (mapper.get("config") or {}).get("claim.name")
                 if claim:
@@ -129,6 +133,10 @@ def main():
         failed = True
     else:
         print("ok: production defaults present in 01-realm.yaml")
+
+    if not sub_in_profile:
+        error("the profile scope lost its sub mapper: clients without the basic scope get access tokens without sub")
+        failed = True
 
     missing = REQUIRED_CLAIMS - claims
     if missing:
