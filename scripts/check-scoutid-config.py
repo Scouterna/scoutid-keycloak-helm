@@ -28,6 +28,13 @@ REQUIRED_CLAIMS = {
 }
 
 EXPECTED_AUTHENTICATORS = ["scoutnet-cookie-authenticator", "scoutnet-authenticator"]
+# the post login flow of identity providers
+EXPECTED_POST_BROKER = ["scoutid-freshness-check"]
+# client policy executor of the provider JAR: keeps the data in refreshed tokens fresh
+FRESHNESS_EXECUTOR = "scoutid-data-freshness"
+# the security level scopes the provider reads, and the freshness window of the standard level
+LEVEL_SCOPES = {"scoutid-level-low", "scoutid-level-high"}
+STANDARD_FRESHNESS_MINUTES = 60
 
 MASTER_ALLOWED = {"realm", "bruteForceProtected", "adminEventsEnabled", "adminEventsDetailsEnabled", "attributes"}
 MASTER_ATTRIBUTES = {"adminEventsExpiration"}
@@ -63,6 +70,70 @@ def check_schema_enum(realm):
         return False
     print(f"ok: schema enum matches the bundled realm ({realm})")
     return True
+
+
+def check_sessions(realm, clients):
+    """Session limits: decisions S4-S6 of docs/sessions-and-freshness.md in scoutid-keycloak."""
+    minutes = 60
+    day = 24 * 60 * minutes
+    want = {
+        "ssoSessionIdleTimeout": STANDARD_FRESHNESS_MINUTES * 60,       # S4: no key, no longer
+        "ssoSessionMaxLifespan": STANDARD_FRESHNESS_MINUTES * 60,
+        "ssoSessionIdleTimeoutRememberMe": 30 * day,                    # S5
+        "ssoSessionMaxLifespanRememberMe": 30 * day,
+        "offlineSessionIdleTimeout": 30 * day,                          # S6
+        "offlineSessionMaxLifespanEnabled": True,
+    }
+    off = {k: realm.get(k) for k, v in want.items() if realm.get(k) != v}
+    ok = True
+    if off:
+        error(f"01-realm.yaml session limits differ from the decisions: {off}")
+        ok = False
+    if not 60 * day <= realm.get("offlineSessionMaxLifespan", 0) <= 90 * day:
+        error("offlineSessionMaxLifespan must be 60 to 90 days")
+        ok = False
+    defaults = list(realm.get("defaultDefaultClientScopes", []))
+    for client in clients:
+        defaults += client.get("defaultClientScopes", [])
+    if "offline_access" in defaults:
+        error("offline_access must stay opt-in, never a default client scope")
+        ok = False
+    return ok
+
+
+def check_freshness(data):
+    """Data freshness: the class scopes and minutes exist, and every client gets the refresh check."""
+    ok = True
+    attributes = yaml.safe_load(data["01-realm.yaml"]).get("attributes", {})
+    minutes = [int(attributes.get(f"scoutid.freshness.{c}.minutes", 0)) for c in ("high", "standard", "low")]
+    if not (0 < minutes[0] <= minutes[1] == STANDARD_FRESHNESS_MINUTES <= minutes[2]):
+        error(f"freshness minutes must be high <= standard ({STANDARD_FRESHNESS_MINUTES}) <= low, got {minutes}")
+        ok = False
+    scopes = {s["name"] for s in yaml.safe_load(data["03-scopes.yaml"])["clientScopes"]}
+    if LEVEL_SCOPES - scopes:
+        error(f"security level scopes missing: {sorted(LEVEL_SCOPES - scopes)}")
+        ok = False
+    policies = yaml.safe_load(data.get("06-client-policies.yaml", "{}")) or {}
+    profiles = {p["name"]: p for p in policies.get("clientProfiles", {}).get("profiles", [])}
+    applied = any(
+        p.get("enabled")
+        and [c["condition"] for c in p["conditions"]] == ["any-client"]
+        and FRESHNESS_EXECUTOR in [e["executor"] for n in p["profiles"] for e in profiles.get(n, {}).get("executors", [])]
+        for p in policies.get("clientPolicies", {}).get("policies", []))
+    if not applied:
+        error(f"06-client-policies.yaml must apply the executor {FRESHNESS_EXECUTOR} to any client")
+        ok = False
+    cap = [int(attributes.get(f"scoutid.freshness.{c}.cap.minutes", -1)) for c in ("high", "standard", "low")]
+    if not (0 <= cap[0] <= cap[1] <= cap[2]):
+        error(f"freshness caps must be set, high <= standard <= low, got {cap}")
+        ok = False
+    flows = yaml.safe_load(data["02-authentication.yaml"])["authenticationFlows"]
+    post = [e["authenticator"] for f in flows if f["alias"] == "ScoutID post broker login"
+            for e in f["authenticationExecutions"]]
+    if post != EXPECTED_POST_BROKER:
+        error(f"post broker login flow must run {EXPECTED_POST_BROKER}, got {post}")
+        ok = False
+    return ok
 
 
 def main():
@@ -118,6 +189,16 @@ def main():
     else:
         print("ok: master gets brute-force protection and admin events, nothing else")
 
+    if check_freshness(data):
+        print("ok: security levels and the refresh check are configured")
+    else:
+        failed = True
+    if check_sessions(yaml.safe_load(data["01-realm.yaml"]),
+                      yaml.safe_load(data["04-clients.yaml"])["clients"]):
+        print("ok: session limits match the decisions")
+    else:
+        failed = True
+
     # The production defaults from the realm review. Environments override them,
     # the chart must not lose them.
     r = yaml.safe_load(data["01-realm.yaml"])
@@ -126,10 +207,6 @@ def main():
     lost = {k: r.get(k) for k, v in want.items() if r.get(k) is not v}
     if lost:
         error(f"01-realm.yaml lost production defaults: {lost}")
-        failed = True
-    elif not (r["ssoSessionIdleTimeoutRememberMe"] >= r["ssoSessionIdleTimeout"]
-              and r["ssoSessionMaxLifespanRememberMe"] >= r["ssoSessionMaxLifespan"]):
-        error("remember-me sessions must not be shorter than ordinary ones")
         failed = True
     else:
         print("ok: production defaults present in 01-realm.yaml")

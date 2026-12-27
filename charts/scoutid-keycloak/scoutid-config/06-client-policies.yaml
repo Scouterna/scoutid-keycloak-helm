@@ -1,0 +1,28 @@
+# Data freshness for refreshed and offline tokens: before every token refresh, the provider's
+# executor fetches Scoutnet data older than the client allows (see 03-scopes.yaml and the realm
+# attributes in 01-realm.yaml). Login and silent authentication are handled by the browser flow.
+# The image must contain a provider release that has the executor.
+#
+# keycloak-config-cli replaces the realm's whole client policy and profile set with these, so a
+# hand-made client policy is removed on the next sync.
+
+realm: scoutid
+
+clientProfiles:
+  profiles:
+    - name: scoutid-data-freshness
+      description: Refreshed tokens carry fresh Scoutnet data.
+      executors:
+        - executor: scoutid-data-freshness
+          configuration: {}
+
+clientPolicies:
+  policies:
+    - name: scoutid-data-freshness
+      description: Applies to every client.
+      enabled: true
+      conditions:
+        - condition: any-client
+          configuration: {}
+      profiles:
+        - scoutid-data-freshness
