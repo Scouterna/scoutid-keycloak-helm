@@ -300,15 +300,19 @@ What it contains:
   authority, so self-registration, password reset and email login are all off.
 - **`02-authentication.yaml`** — the `ScoutID browser login` flow (cookie
   re-authenticator, falling back to the interactive Scoutnet authenticator) bound as
-  the realm's browser flow.
+  the realm's browser flow, and the `ScoutID post broker login` flow for identity providers
+  (see [data freshness](#data-freshness)).
 - **`03-scopes.yaml`** — the claims contract: `profile`, `email` and `phone` extended
-  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope.
+  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope and the two
+  [data freshness](#data-freshness) class scopes.
 - **`04-clients.yaml`** — `account` (needs the scopes to render attributes) and
   `security-admin-console` (pinned to the built-in browser flow).
 - **`05-master.yaml`** — realm `master`: brute-force protection, admin events and their
   expiration.
   CI rejects any other key there, because a flow or theme change in `master` could
   lock every administrator out.
+- **`06-client-policies.yaml`** — the client policy that keeps the data in refreshed
+  tokens [fresh](#data-freshness).
 
 Relying-party clients are **not** included. They carry per-environment secrets and
 redirect URIs, so they are registered separately.
@@ -322,15 +326,16 @@ Settled in a review against production defaults before go-live (2026-10-01):
 
 | Setting | Value | Why |
 |---|---|---|
-| `ssoSessionIdleTimeout` / `ssoSessionMaxLifespan` | 1 day | A login on a shared computer, such as one in a scout hut, does not stay valid for a month |
+| `ssoSessionIdleTimeout` / `ssoSessionMaxLifespan` | 60 minutes | Without "remember me" no Scoutnet key is stored, so the session lasts as long as the data is fresh |
 | `ssoSessionIdleTimeoutRememberMe` / `ssoSessionMaxLifespanRememberMe` | 30 days | Ticking "remember me" keeps the convenience |
-| `offlineSessionMaxLifespanEnabled` / `offlineSessionMaxLifespan` | on, 60 days | `offline_access` is a default role, so any client can get offline tokens; without a maximum they live as long as they are used |
+| `offlineSessionIdleTimeout` | 30 days | An offline token that is not used expires |
+| `offlineSessionMaxLifespanEnabled` / `offlineSessionMaxLifespan` | on, 60 days | `offline_access` is a default role, so any client can ask for offline tokens (an optional scope, never a default one); without a maximum they live as long as they are used |
 | `adminEventsEnabled` / `adminEventsDetailsEnabled` | on, in `scoutid` and `master` | Several admins (Dex, the admin GUI) can change clients; this records who changed what |
 | `adminEventsExpiration` (realm attribute) | 1 year, in both realms | Bounds the table; every config-cli sync adds a few events too |
 | `bruteForceProtected` | on, in `master` only | See below |
 
 Session lengths affect relying parties. An app that expects a month-long session
-logs its users in again after a day unless they ticked "remember me". Override
+logs its users in again after an hour unless they ticked "remember me". Override
 them per environment if an app needs time to adapt:
 
 ```yaml
@@ -339,9 +344,58 @@ configCli:
   extraConfig:
     10-session.yaml:
       realm: scoutid
-      ssoSessionIdleTimeout: 604800
-      ssoSessionMaxLifespan: 604800
+      ssoSessionIdleTimeout: 28800    # 8 hours
+      ssoSessionMaxLifespan: 28800
 ```
+
+A session without "remember me" that outlives the freshness window cannot refresh its
+tokens past it: there is no key to fetch with.
+
+### Data freshness
+
+Each service has a **security level**, a **default client scope** of the client set in the admin
+console. Today it decides how old the Scoutnet data in a token may be (and, for `high`, the session
+limits below are recommended). Planned, not built: two-factor authentication and step-up per login
+for `high`.
+
+| Level | Scope | Realm attribute | Default |
+|---|---|---|---|
+| low | `scoutid-level-low` | `scoutid.freshness.low.minutes` | 1440 (proposal) |
+| standard | none | `scoutid.freshness.standard.minutes` | 60 |
+| high | `scoutid-level-high` | `scoutid.freshness.high.minutes` | 15 (proposal) |
+
+The provider enforces it at login and silent authentication (the browser flow, whose fetch
+interval can only tighten it) and on every token refresh, online and offline (the client
+policy in `06-client-policies.yaml`). Older data is fetched with the stored Scoutnet key.
+If Scoutnet refuses (the key, or any request with a 4xx other than 429), or no key is stored, a
+refresh fails with `invalid_grant` and a login asks for the password.
+
+If Scoutnet does not answer (timeout, 5xx, 429), the stored data is used, up to a hard cap on its
+age. Past the cap a refresh fails with `invalid_grant` too. The caps are defaults a maintainer may
+change, with `configCli.extraConfig`:
+
+| Level | Realm attribute | Default |
+|---|---|---|
+| low | `scoutid.freshness.low.cap.minutes` | 10080 (7 days) |
+| standard | `scoutid.freshness.standard.cap.minutes` | 1440 (24 hours) |
+| high | `scoutid.freshness.high.cap.minutes` | 0: nothing older than the level's 15 minutes |
+
+So that a slow Scoutnet does not tie up Keycloak, each node waits at most 3 seconds for a whole
+answer, runs at most 8 such fetches at once, and does not ask about a user again for 2 minutes
+after an unanswered request. The stored data and the cap apply in the meantime.
+
+Token exchange is refused by the same client policy: it would issue tokens without any of this.
+
+**Identity providers** (for example Microsoft login, also through `kc_idp_hint`): open each one in
+the admin console and set **Post login flow** to `ScoutID post broker login`. That step refreshes a
+member's data by the same rules and refuses the login otherwise, so a member who has not ticked
+"remember me" at a ScoutID password login in the meantime is asked to use that instead. Without the
+flow, such a login issues the stored data however old it is. Users who are not Scoutnet members pass.
+
+Session limits of a high level service are Keycloak's own per-client settings, not part of the
+scope: **Advanced** → *Client session idle/max* (for example 8 hours), and the tool sends
+`max_age` in its authorization request to require a recent login: ScoutID then asks for the
+password again when the last one is older (the same for `prompt=login` and SAML `ForceAuthn`).
 
 **Brute-force protection is on in `master` and deliberately off in `scoutid`.**
 Keycloak counts failures against the user the login flow identified. In
@@ -441,8 +495,8 @@ configCli:
   extraConfig:
     10-session.yaml:
       realm: scoutid
-      ssoSessionIdleTimeout: 86400      # 1 day
-      ssoSessionMaxLifespan: 604800     # 7 days
+      ssoSessionIdleTimeout: 28800      # 8 hours
+      ssoSessionMaxLifespan: 86400      # 1 day
 ```
 
 Each key is a file name and each value the file's content, either as a map (as
@@ -457,7 +511,7 @@ Rules, each enforced at render time because the runtime failure is silent:
 | Rule | What would happen otherwise |
 |---|---|
 | `configCli.enabled: true` is required | The entry is never mounted |
-| The name must sort after the bundled `05-master.yaml` (use `06-` to `99-`) | The bundled file runs after yours and undoes it on every sync |
+| The name must sort after the bundled `06-client-policies.yaml` (use `07-` to `99-`) | The bundled file runs after yours and undoes it on every sync |
 | The name must not match a bundled file or a `configDir` file | One file silently replaces the other |
 | `realm:` must be `scoutid` (or `master`) | keycloak-config-cli creates a second, empty realm under the misspelt name |
 | Cannot be combined with `existingConfigMap` | Your ConfigMap replaces the chart's, so the entry is never mounted |
@@ -515,7 +569,7 @@ files into one full-realm document, silently start deleting.
 `configCli.enabled` adds *your* configuration (`extraConfig` and/or `configDir`) on
 top of the bundled ScoutID files; all land in one ConfigMap, applied in filename
 order. Name your files so they sort
-after the bundled `01-`–`05-` ones (e.g. `10-clients.yaml`); a filename that collides
+after the bundled `01-`–`06-` ones (e.g. `10-clients.yaml`); a filename that collides
 with a bundled file is rejected at render time rather than silently replacing it.
 `configCli.existingConfigMap` replaces the config entirely, so it cannot be combined
 with `scoutid.enabled`, nor with `configCli.configDir` — the ConfigMap would win and

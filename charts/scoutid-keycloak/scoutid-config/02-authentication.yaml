@@ -4,6 +4,9 @@
 # Scoutnet session cookie is present, otherwise the interactive authenticator runs.
 # Both IDs are registered by the provider JAR — see ScoutnetCookieAuthenticatorFactory
 # and ScoutnetAuthenticatorFactory.
+#
+# The second flow is for identity providers (for example Microsoft): set it as the provider's
+# "Post login flow", or its logins issue the stored data, however old (see docs/configuration.md).
 
 realm: scoutid
 
@@ -23,6 +26,17 @@ authenticationFlows:
         authenticator: scoutnet-authenticator
         requirement: ALTERNATIVE
         priority: 20
+
+  - alias: "ScoutID post broker login"
+    description: "Refreshes a member's Scoutnet data after an identity provider login"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - authenticatorFlow: false
+        authenticator: scoutid-freshness-check
+        requirement: REQUIRED
+        priority: 10
 
 authenticatorConfig:
   - alias: scoutid-cookie-config

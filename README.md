@@ -55,7 +55,7 @@ configCli:
   extraConfig:
     10-session.yaml:
       realm: scoutid
-      ssoSessionIdleTimeout: 86400
+      ssoSessionIdleTimeoutRememberMe: 604800
 ```
 
 See [Overriding the bundled realm settings](docs/configuration.md#overriding-the-bundled-realm-settings).

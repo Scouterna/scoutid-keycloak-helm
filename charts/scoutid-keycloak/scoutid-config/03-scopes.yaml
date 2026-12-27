@@ -235,3 +235,21 @@ clientScopes:
           access.token.claim: "true"
           userinfo.token.claim: "true"
           introspection.token.claim: "true"
+
+  # Security levels. Today a level decides how fresh the data in a client's tokens must be (planned
+  # for high: two factors and step-up per login). Assign one as a *default* client scope of the
+  # client (console: Clients -> Client scopes); none means "standard".
+  # They add no claims; the provider reads them when it issues tokens.
+  - name: scoutid-level-low
+    description: "Security level low: data may be a day old"
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"
+
+  - name: scoutid-level-high
+    description: "Security level high: data at most minutes old"
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"
