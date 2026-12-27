@@ -11,9 +11,9 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
         with:
           version: v3.16.4
 
@@ -68,6 +68,14 @@ jobs:
           check "scoutid.realm disagreeing with the bundled config" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set scoutid.realm=wrong-realm
           check "configDir together with existingConfigMap" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set scoutid.enabled=false --set configCli.enabled=true --set configCli.configDir=scoutid-config --set configCli.existingConfigMap=mine
           exit $fail
+
+      - name: appVersion must follow the image's Keycloak version
+        # The image repo moves on its own (Dependabot), so this reports drift without blocking
+        # unrelated changes: the step shows as failed, the job stays green.
+        continue-on-error: true
+        run: |
+          python3 scripts/test-check-app-version.py
+          python3 scripts/check-app-version.py
 
       - name: Reported realm must equal the realm actually imported
         run: python3 scripts/check-notes-realm.py
