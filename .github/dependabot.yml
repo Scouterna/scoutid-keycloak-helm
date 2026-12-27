@@ -1,0 +1,40 @@
+# Weekly update pull requests, so the dependencies do not fall behind between the times someone looks.
+#
+# A release must be 14 days old before it is proposed: that gives a compromised or broken publish time
+# to be noticed and pulled. Minor and patch updates arrive as one grouped PR per ecosystem; a major
+# arrives on its own, because it is the one that can break something and wants its own review.
+#
+# image.tag is `latest` on purpose (ScoutID releases are not Keycloak versions), so there is no pinned
+# ScoutID image to bump here. The Keycloak version in Chart.yaml (appVersion) follows the image repo:
+# see scripts/check-app-version.py.
+
+version: 2
+updates:
+  # Image references in values.yaml (keycloak-config-cli, busybox). UNVERIFIED: the helm ecosystem is
+  # documented for Chart.yaml dependencies and image tags in values files; whether it reads the
+  # single-string `image: repo:tag` form used here has not been confirmed. Check the first run in
+  # Insights > Dependency graph > Dependabot. Note that the keycloak-config-cli tag ends in the
+  # Keycloak major (`-26`): a bump must keep that suffix in step with appVersion.
+  - package-ecosystem: "helm"
+    directory: "/charts/scoutid-keycloak"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: "build(deps)"
+    groups:
+      images-minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      actions:
+        patterns: ["*"]
