@@ -354,7 +354,7 @@ client registration. It does nothing afterwards: the client's switch is the only
   a browser step and is not part of those grants.
 - **Audit and existing clients.** The policy only acts on creation, so clients that exist at
   the upgrade, or arrive through a realm or partial import, keep their setting.
-  `scripts/consent-audit.py` lists the clients that do not ask; run it after the upgrade and
+  `scripts/consent-audit.py` lists the clients (browser, device flow and CIBA) that do not ask; run it after the upgrade and
   whenever you want the overview, and switch **Consent required** on for those that should
   ask. It changes nothing.
 - **Scopes.** The consent screen lists scopes with `display.on.consent.screen`. Their texts

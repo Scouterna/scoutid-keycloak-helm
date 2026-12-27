@@ -77,6 +77,9 @@ jobs:
             --set admin.bootstrap.existingSecret=kc-admin \
             | python3 scripts/check-scoutid-config.py
 
+      - name: consent-audit.py must page and list exactly the clients that do not ask
+        run: python3 scripts/test-consent-audit.py
+
       - name: Config-source combinations must behave as specified
         run: python3 scripts/check-config-matrix.py
 
