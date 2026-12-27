@@ -6,6 +6,11 @@
 # otherwise preferred_username, given_name, family_name and the rest silently vanish
 # from every token while the import still reports success.
 
+# The consent screen ("share this with <service>?", see 06-client-policies.yaml) lists every
+# scope that has display.on.consent.screen and shows its consent.screen.text. The texts are
+# message keys, translated per language under localizationTexts in 01-realm.yaml; keep the
+# wording in step with what the scope's mappers actually release.
+
 realm: scoutid
 
 clientScopes:
@@ -14,6 +19,10 @@ clientScopes:
   # so we must re-declare all standard Keycloak profile mappers that the provider populates.
   - name: profile
     protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "true"
+      consent.screen.text: "${scoutidConsentProfile}"
     protocolMappers:
       # `sub` normally comes from the basic scope. A client registered with an explicit scope list
       # that lacks basic (e.g. only profile and email) would get access tokens without it.
@@ -116,6 +125,10 @@ clientScopes:
   # Must re-declare standard email mappers for the same reason as profile above.
   - name: email
     protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "true"
+      consent.screen.text: "${scoutidConsentEmail}"
     protocolMappers:
       # Standard Keycloak email mappers (provider sets email and emailVerified)
       - name: email
@@ -170,6 +183,10 @@ clientScopes:
   # stores it as `phone_number` to match the name from scoutnet, so we replace the default mapper.
   - name: phone
     protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "true"
+      consent.screen.text: "${scoutidConsentPhone}"
     protocolMappers:
       - name: phone number
         protocol: openid-connect
@@ -190,6 +207,7 @@ clientScopes:
     attributes:
       include.in.token.scope: "true"
       display.on.consent.screen: "true"
+      consent.screen.text: "${scoutidConsentMemberships}"
     protocolMappers:
       - name: primary_group_name
         protocol: openid-connect
@@ -253,3 +271,19 @@ clientScopes:
     attributes:
       include.in.token.scope: "false"
       display.on.consent.screen: "false"
+
+  # Standard scopes declared for their consent screen settings only. Without protocolMappers
+  # their mappers stay as Keycloak ships them.
+  # `roles` is not shown: these are Keycloak roles, not Scoutnet roles, and users take them
+  # for their memberships. Scoutnet roles are part of scoutnet-memberships.
+  - name: roles
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"
+
+  - name: offline_access
+    protocol: openid-connect
+    attributes:
+      display.on.consent.screen: "true"
+      consent.screen.text: "${scoutidConsentOffline}"

@@ -304,21 +304,67 @@ What it contains:
   (see [data freshness](#data-freshness)).
 - **`03-scopes.yaml`** — the claims contract: `profile`, `email` and `phone` extended
   with the ScoutID attributes, plus the custom `scoutnet-memberships` scope and the two
-  [data freshness](#data-freshness) class scopes.
+  [data freshness](#data-freshness) class scopes. Every scope shown on the consent screen has
+  a Swedish and English consent text (see [Consent](#consent-by-default)).
 - **`04-clients.yaml`** — `account` (needs the scopes to render attributes) and
   `security-admin-console` (pinned to the built-in browser flow).
 - **`05-master.yaml`** — realm `master`: brute-force protection, admin events and their
   expiration.
   CI rejects any other key there, because a flow or theme change in `master` could
   lock every administrator out.
-- **`06-client-policies.yaml`** — the client policy that keeps the data in refreshed
-  tokens [fresh](#data-freshness).
+- **`06-client-policies.yaml`** — the client policies that keep the data in refreshed
+  tokens [fresh](#data-freshness) and make consent the default (see
+  [Consent](#consent-by-default)). Their executors come from the provider JAR: the image must
+  contain a provider release that has `scoutid-data-freshness` and `scoutid-consent-on-create`,
+  or the config job fails.
 
 Relying-party clients are **not** included. They carry per-environment secrets and
 redirect URIs, so they are registered separately.
+A new one asks its users for consent; see [Consent](#consent-by-default).
 
 `admin.bootstrap.existingSecret` is required while this is enabled — config-cli
 authenticates as that admin.
+
+### Consent by default
+
+A user who logs in to a service for the first time is asked whether to share their data
+with it; the answer is remembered per user and client. Keycloak's switch for this is per
+client (`consentRequired`, **Consent required** in the console), and relying parties are
+created by hand, so the chart does not rely on anyone remembering it.
+`06-client-policies.yaml` declares a client policy whose `scoutid-consent-on-create`
+executor switches it on when a client is **created** through the admin API or dynamic
+client registration. It does nothing afterwards: the client's switch is the only setting.
+
+- **Switching it off.** Only for a first-party service that already receives the same data
+  from Scoutnet's back-end, so that asking the user protects nothing, as decided per service
+  by the ScoutID admins. In the admin console, realm `scoutid`: **Clients** → the service →
+  **Settings** → **Consent required** off → **Save**. It stays off until someone switches it
+  on again. A client cannot be created with it off. This is a default against forgetting,
+  not a security boundary: anyone with `manage-clients` can change the switch.
+- **Clients in code** (`configCli`). Creating one counts like any other creation, so
+  `consentRequired: false` in the file is overridden when the client is first created. It
+  applies the next time config-cli imports that file, and config-cli skips a file that has not
+  changed: change it, or switch consent off in the console.
+- **Built-in clients** exist before the policy and are only ever updated, so they keep
+  Keycloak's setting (off).
+- **Dynamic client registration** is not turned on or off by this chart: Keycloak's defaults
+  apply. Anonymous registration is rejected by the default Trusted Hosts policy, and a
+  client registered with an initial access token (created by an admin) gets consent too.
+- **Machine clients** (`client_credentials`, service accounts) are not affected: consent is
+  a browser step and is not part of those grants.
+- **Audit and existing clients.** The policy only acts on creation, so clients that exist at
+  the upgrade, or arrive through a realm or partial import, keep their setting.
+  `scripts/consent-audit.py` lists the clients that do not ask; run it after the upgrade and
+  whenever you want the overview, and switch **Consent required** on for those that should
+  ask. It changes nothing.
+- **Scopes.** The consent screen lists scopes with `display.on.consent.screen`. Their texts
+  are message keys (`consent.screen.text: ${scoutidConsentProfile}`) translated under
+  `localizationTexts` in `01-realm.yaml` (`sv`, `en`). A new scope that releases data
+  needs both.
+- **Policy ownership.** keycloak-config-cli replaces the realm's whole client policy and
+  profile set, so a client policy made by hand in the console is removed on the next sync,
+  and one added through `extraConfig` would replace this one. Add further policies to
+  `06-client-policies.yaml`.
 
 ### Production defaults
 
@@ -540,7 +586,7 @@ to be overwritten on the next sync. Two resource types are not owned by Git:
 | Resource | Owner | On sync |
 |---|---|---|
 | Realm settings, authentication flows, client scopes, protocol mappers, user profile | **Git** | Overwritten — manual edits are reverted |
-| Clients (relying parties) | **Maintainers**, by hand or through a separate GUI | Left alone |
+| Clients (relying parties) | **Maintainers**, by hand or through a separate GUI | Left alone; new ones get `consentRequired` (see [Consent](#consent-by-default)) |
 | Groups (one per kår) and user memberships | **The Scoutnet provider**, at login | Left alone |
 
 The chart therefore pins `IMPORT_MANAGED_CLIENT` and `IMPORT_MANAGED_GROUP` to

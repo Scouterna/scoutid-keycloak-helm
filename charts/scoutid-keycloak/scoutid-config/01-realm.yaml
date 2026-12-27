@@ -33,12 +33,24 @@ supportedLocales:
   - en
 defaultLocale: sv
 
-# Error shown when an identity provider login is refused because the Scoutnet data is out of
-# date (the post login step in 02-authentication.yaml).
+# Texts the theme does not have. scoutidConsent*: consent screen, one per scope
+# (consent.screen.text in 03-scopes.yaml), saying what the scope releases in the user's words.
+# scoutidStaleData: an identity provider login refused because the Scoutnet data is out of date
+# (the post login step in 02-authentication.yaml).
 localizationTexts:
   sv:
+    scoutidConsentProfile: Ditt namn, användarnamn, födelsedatum, profilbild, språk och medlemsnummer
+    scoutidConsentEmail: Dina e-postadresser (primär, Scouterna och alternativ)
+    scoutidConsentPhone: Ditt mobilnummer
+    scoutidConsentMemberships: Din primära scoutkår, dina medlemskap och roller i scoutkårer samt kårernas e-postadresser
+    scoutidConsentOffline: Förbli inloggad i tjänsten även när du inte använder den
     scoutidStaleData: Dina uppgifter från Scoutnet är för gamla. Logga in med medlemsnummer och lösenord.
   en:
+    scoutidConsentProfile: Your name, username, date of birth, profile picture, language and member number
+    scoutidConsentEmail: Your email addresses (primary, Scouterna and alternative)
+    scoutidConsentPhone: Your mobile number
+    scoutidConsentMemberships: Your primary scout group, your memberships and roles in scout groups, and the groups' email addresses
+    scoutidConsentOffline: Stay signed in to the service even when you are not using it
     scoutidStaleData: Your data from Scoutnet is out of date. Log in with your member number and password.
 
 registrationAllowed: false

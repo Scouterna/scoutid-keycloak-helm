@@ -10,6 +10,8 @@ standard Keycloak mappers imports successfully and silently strips
 preferred_username / given_name / family_name / email from every token.
 """
 
+import json
+import pathlib
 import sys
 
 import yaml
@@ -35,6 +37,8 @@ FRESHNESS_EXECUTOR = "scoutid-data-freshness"
 # the security level scopes the provider reads, and the freshness window of the standard level
 LEVEL_SCOPES = {"scoutid-level-low", "scoutid-level-high"}
 STANDARD_FRESHNESS_MINUTES = 60
+# client policy executor of the provider JAR: switches consent on when a client is created
+CONSENT_EXECUTOR = "scoutid-consent-on-create"
 
 MASTER_ALLOWED = {"realm", "bruteForceProtected", "adminEventsEnabled", "adminEventsDetailsEnabled", "attributes"}
 MASTER_ATTRIBUTES = {"adminEventsExpiration"}
@@ -50,8 +54,6 @@ def check_schema_enum(realm):
     Those are two separate files, so a realm rename could leave them disagreeing —
     the schema would then reject the very value the config actually uses.
     """
-    import json
-    import pathlib
 
     path = pathlib.Path(__file__).resolve().parent.parent / "charts/scoutid-keycloak/values.schema.json"
     if not path.exists():
@@ -133,6 +135,59 @@ def check_freshness(data):
     if post != EXPECTED_POST_BROKER:
         error(f"post broker login flow must run {EXPECTED_POST_BROKER}, got {post}")
         ok = False
+    return ok
+
+
+def check_consent(data):
+    """Consent by default: the policy switches it on for new clients only, every consent text is translated."""
+    ok = True
+    pol_file = yaml.safe_load(data["06-client-policies.yaml"])
+    profiles = {p["name"]: p for p in pol_file["clientProfiles"]["profiles"]}
+    policies = [p for p in pol_file["clientPolicies"]["policies"]
+                if any(e["executor"] == CONSENT_EXECUTOR
+                       for n in p["profiles"] for e in profiles.get(n, {}).get("executors", []))]
+    if len(policies) != 1 or not policies[0].get("enabled"):
+        error(f"06-client-policies.yaml must apply {CONSENT_EXECUTOR} through exactly one enabled client policy")
+        return False
+    policy = policies[0]
+    executors = [e["executor"] for n in policy["profiles"] for e in profiles.get(n, {}).get("executors", [])]
+    if executors != [CONSENT_EXECUTOR]:
+        error(f"the client policy must apply exactly the executor {CONSENT_EXECUTOR} of the provider JAR, got {executors}")
+        ok = False
+    conds = {c["condition"]: c["configuration"] for c in policy["conditions"]}
+    if set(conds) != {"client-updater-context"} or set(conds["client-updater-context"].get("update-client-source", [])) != {
+            "ByAuthenticatedUser", "ByAnonymous", "ByInitialAccessToken", "ByRegistrationAccessToken"}:
+        error("the policy must cover admin API and every dynamic registration source, with no other condition")
+        ok = False
+
+    texts = yaml.safe_load(data["01-realm.yaml"]).get("localizationTexts", {})
+    shown = 0
+    for scope in yaml.safe_load(data["03-scopes.yaml"])["clientScopes"]:
+        attrs = scope.get("attributes") or {}
+        if attrs.get("display.on.consent.screen") != "true":
+            continue
+        shown += 1
+        text = attrs.get("consent.screen.text", "")
+        key = text[2:-1] if text.startswith("${") and text.endswith("}") else None
+        if not key:
+            error(f"scope {scope['name']} is shown on the consent screen without a consent.screen.text message key")
+            ok = False
+        for lang in ("sv", "en"):
+            if key and not (texts.get(lang) or {}).get(key):
+                error(f"scope {scope['name']}: no {lang} text for {key} under localizationTexts")
+                ok = False
+    for scope in ("profile", "email", "phone", "scoutnet-memberships"):
+        if scope not in {s["name"] for s in yaml.safe_load(data["03-scopes.yaml"])["clientScopes"]
+                         if (s.get("attributes") or {}).get("display.on.consent.screen") == "true"}:
+            error(f"scope {scope} must be shown on the consent screen")
+            ok = False
+    if any((s.get("attributes") or {}).get("display.on.consent.screen") == "true"
+           for s in yaml.safe_load(data["03-scopes.yaml"])["clientScopes"] if s["name"] == "roles"):
+        error("scope roles must not be shown on the consent screen (Keycloak roles are not Scoutnet roles)")
+        ok = False
+
+    if ok:
+        print(f"ok: consent by default (new clients only, {shown} translated scope texts)")
     return ok
 
 
@@ -248,6 +303,9 @@ def main():
         failed = True
     else:
         print(f"ok: only built-in clients ({clients})")
+
+    if not check_consent(data):
+        failed = True
 
     return 1 if failed else 0
 
