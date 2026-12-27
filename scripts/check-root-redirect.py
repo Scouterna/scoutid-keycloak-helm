@@ -25,6 +25,7 @@ BASE = {
     "hostname": {"public": HOST},
     "database": {"credentials": {"existingSecret": "db"}},
     "admin": {"bootstrap": {"existingSecret": "a"}},
+    "scoutid": {"deviceCookie": {"existingSecret": "d"}},
 }
 ON = {"enabled": True}
 

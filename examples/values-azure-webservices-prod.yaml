@@ -22,6 +22,10 @@ admin:
     existingSecret: keycloak-admin
     hook: PostSync
 
+scoutid:
+  deviceCookie:
+    existingSecret: keycloak-device-cookie   # key: secret
+
 ingress:
   type: ingress
   className: traefik

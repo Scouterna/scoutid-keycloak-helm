@@ -27,10 +27,11 @@ REQUIRED_CLAIMS = {
     "primary_group_no",
     "primary_group_name",
     "group_emails_json",
+    "scoutid_relation",
 }
 
-EXPECTED_AUTHENTICATORS = ["scoutnet-cookie-authenticator", "scoutnet-authenticator"]
 # the post login flow of identity providers
+POST_BROKER_FLOW = "ScoutID post broker login"
 EXPECTED_POST_BROKER = ["scoutid-freshness-check"]
 # client policy executor of the provider JAR: keeps the data in refreshed tokens fresh
 FRESHNESS_EXECUTOR = "scoutid-data-freshness"
@@ -39,6 +40,10 @@ LEVEL_SCOPES = {"scoutid-level-low", "scoutid-level-high"}
 STANDARD_FRESHNESS_MINUTES = 60
 # client policy executor of the provider JAR: switches consent on when a client is created
 CONSENT_EXECUTOR = "scoutid-consent-on-create"
+# The one browser flow, in order: the provider JAR's authenticators around Keycloak's kc_idp_hint redirector.
+FLOW = "ScoutID login"
+EXPECTED_EXECUTIONS = ["scoutid-account-chooser", "identity-provider-redirector", "scoutid-password-account"]
+GUARDIAN_SCOPE = "scoutid-guardian-login"
 
 MASTER_ALLOWED = {"realm", "bruteForceProtected", "adminEventsEnabled", "adminEventsDetailsEnabled", "attributes"}
 MASTER_ATTRIBUTES = {"adminEventsExpiration"}
@@ -130,7 +135,7 @@ def check_freshness(data):
         error(f"freshness caps must be set, high <= standard <= low, got {cap}")
         ok = False
     flows = yaml.safe_load(data["02-authentication.yaml"])["authenticationFlows"]
-    post = [e["authenticator"] for f in flows if f["alias"] == "ScoutID post broker login"
+    post = [e["authenticator"] for f in flows if f["alias"] == POST_BROKER_FLOW
             for e in f["authenticationExecutions"]]
     if post != EXPECTED_POST_BROKER:
         error(f"post broker login flow must run {EXPECTED_POST_BROKER}, got {post}")
@@ -289,12 +294,30 @@ def main():
         print("ok: unmanagedAttributePolicy set")
 
     auth = yaml.safe_load(data["02-authentication.yaml"])
-    ids = [e["authenticator"] for e in auth["authenticationFlows"][0]["authenticationExecutions"]]
-    if ids != EXPECTED_AUTHENTICATORS:
-        error(f"authenticator IDs {ids} do not match the provider JAR")
+    flows = {f["alias"]: f for f in auth["authenticationFlows"]}
+    executions = flows.get(FLOW, {}).get("authenticationExecutions", [])
+    ids = [e["authenticator"] for e in sorted(executions, key=lambda e: e["priority"])]
+    interval = {c["alias"]: c["config"] for c in auth.get("authenticatorConfig", [])}.get(
+        (executions[0] if executions else {}).get("authenticatorConfig"), {}).get("scoutnet.fetch.interval.minutes")
+    if list(flows) != [FLOW, POST_BROKER_FLOW] or ids != EXPECTED_EXECUTIONS or auth.get("browserFlow") != FLOW:
+        error(f"expected the flows {FLOW!r} and {POST_BROKER_FLOW!r}, {FLOW!r} with {EXPECTED_EXECUTIONS} as the browser flow, got {list(flows)}, {ids}")
+        failed = True
+    elif any(e["requirement"] != "ALTERNATIVE" or e["authenticatorFlow"] for e in executions):
+        error("the steps of the login flow must be top-level ALTERNATIVE executions")
+        failed = True
+    elif interval is None:
+        error("the account chooser step has no scoutnet.fetch.interval.minutes config")
         failed = True
     else:
-        print("ok: authenticator IDs match the provider JAR")
+        print("ok: one browser flow, with the chooser, the kc_idp_hint redirector and the password form")
+
+    scopes = {s["name"]: s for s in yaml.safe_load(data["03-scopes.yaml"])["clientScopes"]}
+    if "scoutid_relation" not in {m["name"] for m in scopes["profile"]["protocolMappers"]}:
+        error("scoutid_relation must be mapped on the profile scope, which every service has")
+        failed = True
+    if GUARDIAN_SCOPE not in scopes:
+        error(f"the client scope {GUARDIAN_SCOPE} is missing")
+        failed = True
 
     clients = [c["clientId"] for c in yaml.safe_load(data["04-clients.yaml"])["clients"]]
     leaked = [c for c in clients if c.startswith("j26-") or "test" in c]

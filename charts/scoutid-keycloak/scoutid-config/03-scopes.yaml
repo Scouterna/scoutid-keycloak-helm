@@ -108,6 +108,20 @@ clientScopes:
           access.token.claim: "true"
           userinfo.token.claim: "true"
           introspection.token.claim: "true"
+      # How the account was reached. Next to the member number so every service that can identify
+      # the user gets it, without a scope of its own. Only accounts logged in as themselves exist
+      # yet, hence the fixed value; a later phase replaces the mapper.
+      - name: scoutid_relation
+        protocol: openid-connect
+        protocolMapper: oidc-hardcoded-claim-mapper
+        config:
+          claim.name: scoutid_relation
+          claim.value: self
+          jsonType.label: String
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
+          introspection.token.claim: "true"
       # Custom ScoutID extension
       - name: scoutnet_member_no
         protocol: openid-connect
@@ -287,3 +301,13 @@ clientScopes:
     attributes:
       display.on.consent.screen: "true"
       consent.screen.text: "${scoutidConsentOffline}"
+
+  # The one per-service setting of guardian login. A service with this as a default client scope
+  # allows guardian logins; without it, it is "self only". It maps no claims: the provider reads
+  # it. Guardian login itself is not available yet. Never a realm default.
+  - name: scoutid-guardian-login
+    description: "Allows guardian logins to this service (default scope; without it: self only)"
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "false"
+      display.on.consent.screen: "false"

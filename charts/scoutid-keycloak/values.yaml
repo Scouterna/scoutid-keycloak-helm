@@ -126,6 +126,13 @@ scoutid:
   # The realm is fixed by the bundled config. Leave empty to read it from there;
   # setting a different value is rejected rather than silently ignored.
   realm: ""
+  # Signs the device cookie of the ScoutID login flow. An existing Secret, required while
+  # scoutid.enabled; there is deliberately no value to put a secret in.
+  # See docs/configuration.md#device-cookie-secret.
+  deviceCookie:
+    existingSecret: ""
+    secretKey: secret            # at least 32 characters, random
+    previousSecretKey: ""        # optional key holding the old secret while rotating
 
 # keycloak-config-cli. Applies scoutid config above, and/or your own from configDir.
 # Group renames through config-cli are destructive even with

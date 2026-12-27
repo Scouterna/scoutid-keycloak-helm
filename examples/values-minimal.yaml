@@ -17,6 +17,10 @@ admin:
   bootstrap:
     existingSecret: keycloak-admin
 
+scoutid:
+  deviceCookie:
+    existingSecret: keycloak-device-cookie   # key: secret
+
 ingress:
   type: ingress
   className: nginx

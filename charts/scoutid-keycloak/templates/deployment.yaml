@@ -205,6 +205,23 @@ spec:
             - name: SCOUTNET_BASE_URL
               value: {{ . | quote }}
             {{- end }}
+            {{- with .Values.scoutid.deviceCookie }}
+            {{- if .existingSecret }}
+            - name: SCOUTID_DEVICE_COOKIE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .secretKey }}
+            {{- if .previousSecretKey }}
+            - name: SCOUTID_DEVICE_COOKIE_SECRET_PREVIOUS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .previousSecretKey }}
+                  optional: true
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.keycloak.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

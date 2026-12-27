@@ -32,6 +32,10 @@ admin:
     existingSecret: keycloak-admin-csi
     hook: PostSync
 
+scoutid:
+  deviceCookie:
+    existingSecret: keycloak-device-cookie-csi   # key: secret
+
 ingress:
   type: ingressroute
   clusterIssuer: letsencrypt-traefik

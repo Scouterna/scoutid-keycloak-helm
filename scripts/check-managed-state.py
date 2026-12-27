@@ -28,6 +28,7 @@ BASE = [
     "--set", "hostname.public=id.example.se",
     "--set", "database.credentials.existingSecret=db",
     "--set", "admin.bootstrap.existingSecret=kc-admin",
+    "--set", "scoutid.deviceCookie.existingSecret=kc-device",
 ]
 REQUIRED = {
     "IMPORT_MANAGED_CLIENT": "no-delete",

@@ -193,6 +193,14 @@
           "type": "string",
           "enum": ["", "scoutid"],
           "description": "The realm is fixed by the bundled config and is not configurable in this release. Leave empty to read it from there; \"scoutid\" is accepted as an explicit restatement. To use a different realm, disable scoutid.enabled and supply your own config via configCli."
+        },
+        "deviceCookie": {
+          "type": "object",
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "secretKey": { "type": "string", "minLength": 1 },
+            "previousSecretKey": { "type": "string" }
+          }
         }
       }
     },

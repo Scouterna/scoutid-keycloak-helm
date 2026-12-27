@@ -22,6 +22,7 @@ BASE = {
     "hostname": {"public": "id.example.se"},
     "database": {"credentials": {"existingSecret": "db"}},
     "admin": {"bootstrap": {"existingSecret": "kc-admin"}},
+    "scoutid": {"deviceCookie": {"existingSecret": "kc-device"}},
 }
 SESSION = {"realm": "scoutid", "ssoSessionIdleTimeout": 86400, "ssoSessionMaxLifespan": 2592000}
 
