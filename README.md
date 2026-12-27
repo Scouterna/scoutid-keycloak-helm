@@ -11,7 +11,7 @@ choice is a value: it deploys against any Kubernetes and any PostgreSQL.
 
 ```bash
 helm install scoutid-keycloak oci://ghcr.io/scouterna/charts/scoutid-keycloak \
-  --version 0.7.0 \
+  --version 0.10.0 \
   --namespace proj-scoutid-dev \
   -f my-values.yaml
 ```
@@ -27,6 +27,9 @@ database:
 admin:
   bootstrap:
     existingSecret: keycloak-admin
+scoutid:
+  deviceCookie:
+    existingSecret: keycloak-device-cookie   # key: secret, 32+ random characters
 ```
 
 That Secret shape is what the `azure-webservices` platform creates for every
@@ -38,7 +41,7 @@ Worked examples for several platforms are in [`examples/`](examples/).
 ## What you get
 
 The chart ships the ScoutID realm configuration, so an install produces a working
-ScoutID rather than a bare Keycloak: the ScoutID browser login flow against Scoutnet,
+ScoutID rather than a bare Keycloak: the ScoutID login flow against Scoutnet,
 the `scoutid` login theme, the ScoutID user-profile schema, and the claims contract
 (`scoutnet_member_no`, `memberships`, `primary_group_no`, `scoutnet-memberships`
 scope, …).

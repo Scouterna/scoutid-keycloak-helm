@@ -9,6 +9,8 @@ image:
   repository: ghcr.io/scouterna/scoutid-keycloak
   # Upstream publishes only `latest` and `sha-<short>` — there is no semver tag,
   # so this cannot default to appVersion. Pin a sha- tag for production.
+  # The ScoutID config needs an image with the multi-account login: see
+  # docs/configuration.md#upgrading-from-07x.
   tag: latest
   pullPolicy: IfNotPresent
   pullSecrets: []

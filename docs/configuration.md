@@ -262,6 +262,40 @@ without it is **ignored silently** — no error anywhere, just no metrics. On a 
 whose selector differs, change this label. Where there is no Prometheus operator, set
 `metrics.serviceMonitor.enabled: false`.
 
+## Upgrading from 0.7.x
+
+The configuration depends on parts of the image, and keycloak-config-cli fails on an image that
+lacks them. **Roll out the image first**, check that it runs, then upgrade the chart.
+
+| Chart | The image needs |
+|---|---|
+| 0.8.0 | a provider release with data freshness: `scoutid-data-freshness` and `scoutid-freshness-check` |
+| 0.9.0 | also `scoutid-consent-on-create` |
+| 0.10.0 | also the multi-account login (provider and theme): it answers `GET /realms/scoutid/scoutid/version` |
+
+Before upgrading:
+
+1. Create the [device cookie secret](#device-cookie-secret); rendering fails without it (0.10.0).
+2. Remove browser flow overrides on clients that point at `ScoutID browser login`, or
+   keycloak-config-cli cannot delete the flow (0.10.0).
+3. Note client policies and profiles made by hand in the console: the chart's own replace the
+   realm's whole set. Move what you need into the chart (0.8.0).
+
+What users and services notice:
+
+- Sessions without "remember me" now last 60 minutes, and those older than that **end at the
+  upgrade**. Younger ones end at their next refresh if ScoutID neither holds a key for the user nor
+  knows when the data was fetched (provider releases up to 1.0.2 did not record that for password
+  logins). Expect users without "remember me" to log in again (0.8.0).
+- A refresh is refused with `invalid_grant` when the data cannot be kept
+  [fresh](#data-freshness), and token exchange is refused (0.8.0).
+
+After upgrading:
+
+1. Set **Post login flow** on each identity provider ([data freshness](#data-freshness)) (0.8.0).
+2. Run `scripts/consent-audit.py`: existing clients keep their consent setting
+   ([consent](#consent-by-default)) (0.9.0).
+
 ## The ScoutID realm
 
 | Value | Default | Notes |
@@ -298,14 +332,15 @@ What it contains:
 - **`01-realm.yaml`** — theme `scoutid`, Swedish/English with `sv` default, token and
   session lifetimes, admin events, and the full user-profile schema. Scoutnet is the credential
   authority, so self-registration, password reset and email login are all off.
-- **`02-authentication.yaml`** — the `ScoutID browser login` flow (cookie
-  re-authenticator, falling back to the interactive Scoutnet authenticator) bound as
-  the realm's browser flow, and the `ScoutID post broker login` flow for identity providers
-  (see [data freshness](#data-freshness)).
+- **`02-authentication.yaml`** — the `ScoutID login` flow, bound as the realm's browser
+  flow and used by every service (see [ScoutID login](#scoutid-login)), and the
+  `ScoutID post broker login` flow for identity providers (see [data freshness](#data-freshness)).
 - **`03-scopes.yaml`** — the claims contract: `profile`, `email` and `phone` extended
-  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope and the two
-  [data freshness](#data-freshness) class scopes. Every scope shown on the consent screen has
-  a Swedish and English consent text (see [Consent](#consent-by-default)).
+  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope, the two
+  [data freshness](#data-freshness) class scopes and `scoutid-guardian-login` (see
+  [Guardian login](#guardian-login)). `profile` also carries `scoutid_relation` (always
+  `self` for now), so every service gets it. Every scope shown on the consent screen has a
+  Swedish and English consent text (see [Consent](#consent-by-default)).
 - **`04-clients.yaml`** — `account` (needs the scopes to render attributes) and
   `security-admin-console` (pinned to the built-in browser flow).
 - **`05-master.yaml`** — realm `master`: brute-force protection, admin events and their
@@ -365,6 +400,47 @@ client registration. It does nothing afterwards: the client's switch is the only
   profile set, so a client policy made by hand in the console is removed on the next sync,
   and one added through `extraConfig` would replace this one. Add further policies to
   `06-client-policies.yaml`.
+
+### ScoutID login
+
+Every service uses the same login; no client needs a flow override. Several Scoutnet accounts can be
+logged in in one browser:
+
+- with one account, it is single sign-on as usual: used silently. Once it has signed out or expired, the
+  account chooser shows it greyed, so the member number need not be typed again;
+- with several, the chooser asks which one, once per service; after that the service gets the same account
+  silently. "Use another account", `prompt=select_account` and `login_hint` are how a service or user switches;
+- logging out keeps the account in the list; "Log out from all accounts" is on the logout confirmation page;
+- `kc_idp_hint` still sends a user who is not logged in to the named identity provider.
+
+The behaviour in detail: `docs/multi-account.md` in scoutid-keycloak-provider. This flow needs an image
+with the multi-account login (see [upgrading](#upgrading-from-07x)).
+
+A client with a browser flow override of its own does not get this login. Remove overrides that pointed
+at the previous flow before upgrading, or keycloak-config-cli cannot delete it.
+
+#### Device cookie secret
+
+The list of a browser's accounts is a cookie signed with a secret that is **never in values**. It is
+required while `scoutid.enabled` (rendering fails without it), and nobody can log in if the Secret or key
+holds less than 32 characters:
+
+| Value | Default | Notes |
+|---|---|---|
+| `scoutid.deviceCookie.existingSecret` | `""` | Name of an existing Secret. **Required** |
+| `scoutid.deviceCookie.secretKey` | `secret` | Key holding the secret: random, at least 32 characters (`openssl rand -base64 48`) |
+| `scoutid.deviceCookie.previousSecretKey` | `""` | Optional key holding the previous secret while rotating |
+
+It reaches Keycloak as `SCOUTID_DEVICE_COOKIE_SECRET` (and `..._PREVIOUS`). To rotate: put the new
+secret in `secretKey`, the old one in `previousSecretKey`, and remove the old one 90 days later: the cookie
+lives that long, and one signed with the old secret is rewritten at its next use. Changing the secret without keeping the previous one
+only makes the chooser forget the accounts of each browser (nobody is logged out of Keycloak).
+
+#### Guardian login
+
+One setting per service: give the client the scope `scoutid-guardian-login` as a **default** client scope
+to allow guardian logins. Without it the service is "self only". Guardian login is not available yet, so the
+scope has no effect today.
 
 ### Production defaults
 
