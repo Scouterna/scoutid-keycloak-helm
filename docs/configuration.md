@@ -265,20 +265,25 @@ whose selector differs, change this label. Where there is no Prometheus operator
 ## Upgrading from 0.7.x
 
 The configuration depends on parts of the image, and keycloak-config-cli fails on an image that
-lacks them. **Roll out the image first**, check that it runs, then upgrade the chart.
+lacks them. **Roll out the image first**, check that it runs, then upgrade the chart. The exception is 0.11.0:
+**upgrade the chart first**. An older image ignores the token key, but a newer image without it stores and uses
+no Scoutnet tokens, so members with "remember me" are asked for their password.
 
 | Chart | The image needs |
 |---|---|
 | 0.8.0 | a provider release with data freshness: `scoutid-data-freshness` and `scoutid-freshness-check` |
 | 0.9.0 | also `scoutid-consent-on-create` |
 | 0.10.0 | also the multi-account login (provider and theme): it answers `GET /realms/scoutid/scoutid/version` |
+| 0.11.0 | nothing more. Stored tokens are encrypted once the image has a provider release with token encryption; upgrade the chart before that image (see above) |
 
 Before upgrading:
 
 1. Create the [device cookie secret](#device-cookie-secret); rendering fails without it (0.10.0).
 2. Remove browser flow overrides on clients that point at `ScoutID browser login`, or
    keycloak-config-cli cannot delete the flow (0.10.0).
-3. Note client policies and profiles made by hand in the console: the chart's own replace the
+3. Create the [token encryption key](#token-encryption-key) in every environment; rendering fails without it
+   (0.11.0).
+4. Note client policies and profiles made by hand in the console: the chart's own replace the
    realm's whole set. Move what you need into the chart (0.8.0).
 
 What users and services notice:
@@ -289,6 +294,13 @@ What users and services notice:
   logins). Expect users without "remember me" to log in again (0.8.0).
 - A refresh is refused with `invalid_grant` when the data cannot be kept
   [fresh](#data-freshness), and token exchange is refused (0.8.0).
+- Nothing from token encryption: Scoutnet tokens stored in clear text are encrypted the next time they are used
+  (0.11.0).
+- While the image with token encryption rolls out, a pod of the old image sends an encrypted token to Scoutnet and
+  is refused: that member types the password once, or a refresh fails with `invalid_grant`. Nothing is deleted, and
+  rolling the image back is safe in the same way (0.11.0).
+- Keycloak now refuses to start when the device cookie secret or the token key is shorter than 32 characters (with
+  the image of 0.11.0 or later).
 
 After upgrading:
 
@@ -422,8 +434,8 @@ at the previous flow before upgrading, or keycloak-config-cli cannot delete it.
 #### Device cookie secret
 
 The list of a browser's accounts is a cookie signed with a secret that is **never in values**. It is
-required while `scoutid.enabled` (rendering fails without it), and nobody can log in if the Secret or key
-holds less than 32 characters:
+required while `scoutid.enabled` (rendering fails without it). Keycloak does not start if it is shorter than 32
+characters:
 
 | Value | Default | Notes |
 |---|---|---|
@@ -435,6 +447,40 @@ It reaches Keycloak as `SCOUTID_DEVICE_COOKIE_SECRET` (and `..._PREVIOUS`). To r
 secret in `secretKey`, the old one in `previousSecretKey`, and remove the old one 90 days later: the cookie
 lives that long, and one signed with the old secret is rewritten at its next use. Changing the secret without keeping the previous one
 only makes the chooser forget the accounts of each browser (nobody is logged out of Keycloak).
+
+#### Token encryption key
+
+With "remember me" ScoutID keeps the member's Scoutnet token, which does not expire. It is encrypted in the
+database with a key derived from a secret that is **never in values**. It is required while `scoutid.enabled`
+(rendering fails without it). Do not reuse the device cookie secret. Keycloak does not start if it is shorter
+than 32 characters. A stored token is deleted only when Scoutnet has revoked it (`/api/refresh_token` answers
+401 or 403); other errors keep it.
+
+| Value | Default | Notes |
+|---|---|---|
+| `scoutid.tokenKey.existingSecret` | `""` | Name of an existing Secret. **Required** |
+| `scoutid.tokenKey.secretKey` | `secret` | Key holding the secret: random, at least 32 characters (`openssl rand -base64 48`) |
+| `scoutid.tokenKey.previousSecretKey` | `""` | Optional key holding the previous secret while rotating |
+
+It reaches Keycloak as `SCOUTID_TOKEN_KEY` (and `..._PREVIOUS`).
+
+It protects copies of the database, its backups and `kc.sh export` files. It does not protect against somebody
+who has both the database and the key, so keep database backups and Secret or etcd backups apart.
+
+**Rotation.** Restart Keycloak after each change of the Secret.
+
+1. Put the new secret in `secretKey` and the old one in `previousSecretKey`. A token moves to the new key the
+   next time it is used. (During a rolling restart, pods that do not know the new key yet treat tokens written
+   with it as missing; to avoid that, first roll out the new secret as the previous one.)
+2. Keep the previous secret for as long as a stored token may still be used: the longest "remember me" or offline
+   session (60 days with the chart's defaults).
+3. Remove `previousSecretKey` and destroy the old secret. Members whose token had not moved type their password
+   once. Database backups made with the old secret can no longer be decrypted.
+
+**A lost key** locks nobody out: each member types the password once.
+
+Tokens that a release before 0.11.0 stored in clear text are encrypted on next use. To remove those of members
+who do not come back, see "Stored Scoutnet tokens" in the README of scoutid-keycloak-provider.
 
 #### Guardian login
 

@@ -138,6 +138,9 @@ file fails at `helm template` rather than at runtime.
 {{- if and .Values.scoutid.enabled (not .Values.scoutid.deviceCookie.existingSecret) -}}
 {{- fail "scoutid.enabled=true requires scoutid.deviceCookie.existingSecret: the ScoutID login flow signs its device cookie with that secret and refuses every login without it. See docs/configuration.md#device-cookie-secret." -}}
 {{- end -}}
+{{- if and .Values.scoutid.enabled (not .Values.scoutid.tokenKey.existingSecret) -}}
+{{- fail "scoutid.enabled=true requires scoutid.tokenKey.existingSecret: the members' Scoutnet tokens are encrypted with that secret, and without it none are stored. See docs/configuration.md#token-encryption-key." -}}
+{{- end -}}
 {{- if .Values.scoutid.enabled -}}
 {{- $actual := include "scoutid-keycloak.scoutidRealm" . -}}
 {{- if and .Values.scoutid.realm (ne .Values.scoutid.realm $actual) -}}

@@ -27,6 +27,7 @@ BASE = [
     "--set", "database.credentials.existingSecret=db",
     "--set", "admin.bootstrap.existingSecret=kc-admin",
     "--set", "scoutid.deviceCookie.existingSecret=kc-device",
+    "--set", "scoutid.tokenKey.existingSecret=kc-token",
 ]
 
 INCLUDED = {"50-realm.yaml": "realm: t\n",

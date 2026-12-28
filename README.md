@@ -11,7 +11,7 @@ choice is a value: it deploys against any Kubernetes and any PostgreSQL.
 
 ```bash
 helm install scoutid-keycloak oci://ghcr.io/scouterna/charts/scoutid-keycloak \
-  --version 0.10.0 \
+  --version 0.11.0 \
   --namespace proj-scoutid-dev \
   -f my-values.yaml
 ```
@@ -30,6 +30,8 @@ admin:
 scoutid:
   deviceCookie:
     existingSecret: keycloak-device-cookie   # key: secret, 32+ random characters
+  tokenKey:
+    existingSecret: keycloak-token-key       # key: secret, 32+ random characters
 ```
 
 That Secret shape is what the `azure-webservices` platform creates for every

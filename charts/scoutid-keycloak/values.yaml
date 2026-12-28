@@ -135,6 +135,13 @@ scoutid:
     existingSecret: ""
     secretKey: secret            # at least 32 characters, random
     previousSecretKey: ""        # optional key holding the old secret while rotating
+  # Encrypts the members' Scoutnet tokens in the database. An existing Secret, required while
+  # scoutid.enabled; do not reuse the device cookie secret.
+  # See docs/configuration.md#token-encryption-key.
+  tokenKey:
+    existingSecret: ""
+    secretKey: secret            # at least 32 characters, random
+    previousSecretKey: ""        # optional key holding the old secret while rotating
 
 # keycloak-config-cli. Applies scoutid config above, and/or your own from configDir.
 # Group renames through config-cli are destructive even with

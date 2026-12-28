@@ -222,6 +222,23 @@ spec:
             {{- end }}
             {{- end }}
             {{- end }}
+            {{- with .Values.scoutid.tokenKey }}
+            {{- if .existingSecret }}
+            - name: SCOUTID_TOKEN_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .secretKey }}
+            {{- if .previousSecretKey }}
+            - name: SCOUTID_TOKEN_KEY_PREVIOUS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .existingSecret }}
+                  key: {{ .previousSecretKey }}
+                  optional: true
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.keycloak.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

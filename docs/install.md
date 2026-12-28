@@ -64,6 +64,16 @@ kubectl create secret generic keycloak-device-cookie -n proj-scoutid-dev \
   | kubeseal --cert https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt --format yaml > sealedsecret-keycloak-device-cookie.yaml
 ```
 
+And the one that encrypts the stored Scoutnet tokens, named in `scoutid.tokenKey.existingSecret`. It is a separate
+secret; do not reuse the device cookie's:
+
+```bash
+kubectl create secret generic keycloak-token-key -n proj-scoutid-dev \
+  --from-literal=secret="$(openssl rand -base64 48)" \
+  --dry-run=client -o yaml \
+  | kubeseal --cert https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt --format yaml > sealedsecret-keycloak-token-key.yaml
+```
+
 If a value must outlive the cluster or be centrally rotated, use External Secrets
 against the `azure-kv` ClusterSecretStore instead. One constraint: `ExternalSecret`
 is **not** whitelisted in the `apps-dev` / `apps-prod` AppProjects, so it must live
@@ -73,7 +83,7 @@ in `k8s/projects/proj-scoutid/infra/`, not in the app chart.
 
 ```bash
 helm install scoutid-keycloak oci://ghcr.io/scouterna/charts/scoutid-keycloak \
-  --version 0.10.0 -n proj-scoutid-dev \
+  --version 0.11.0 -n proj-scoutid-dev \
   -f examples/values-azure-webservices-dev.yaml
 ```
 

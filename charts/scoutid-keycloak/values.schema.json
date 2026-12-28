@@ -201,6 +201,14 @@
             "secretKey": { "type": "string", "minLength": 1 },
             "previousSecretKey": { "type": "string" }
           }
+        },
+        "tokenKey": {
+          "type": "object",
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "secretKey": { "type": "string", "minLength": 1 },
+            "previousSecretKey": { "type": "string" }
+          }
         }
       }
     },
