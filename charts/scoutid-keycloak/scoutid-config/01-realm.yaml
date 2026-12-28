@@ -66,12 +66,11 @@ attributes:
   userProfileEnabled: "true"
   adminEventsExpiration: "31536000"   # 1 year; config-cli syncs add events too
   # How old Scoutnet data may be in tokens, per client security level (see 03-scopes.yaml and
-  # 06-client-policies.yaml). "low" and "admin" are proposals, not yet decided.
+  # 06-client-policies.yaml).
   scoutid.freshness.low.minutes: "1440"       # 24 hours
   scoutid.freshness.standard.minutes: "60"
   scoutid.freshness.high.minutes: "15"
-  # Hard cap: how old stored data may get while Scoutnet does not answer. Defaults a maintainer
-  # may change.
+  # Hard cap: how old stored data may get while Scoutnet does not answer.
   scoutid.freshness.low.cap.minutes: "10080"     # 7 days
   scoutid.freshness.standard.cap.minutes: "1440" # 24 hours
   scoutid.freshness.high.cap.minutes: "0"       # none: fails when fresh data can't be fetched

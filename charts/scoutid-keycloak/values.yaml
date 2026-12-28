@@ -128,6 +128,10 @@ scoutid:
   # The realm is fixed by the bundled config. Leave empty to read it from there;
   # setting a different value is rejected rather than silently ignored.
   realm: ""
+  # Names this deployment to Scoutnet (app id and app name). Leave empty in production only: set "dev",
+  # "staging" and so on elsewhere, or a login there replaces the member's stored token in production.
+  # Up to 20 lowercase letters, digits or dashes. See docs/configuration.md#deployment-name.
+  deploymentName: ""
   # Signs the device cookie of the ScoutID login flow. An existing Secret, required while
   # scoutid.enabled; there is deliberately no value to put a secret in.
   # See docs/configuration.md#device-cookie-secret.

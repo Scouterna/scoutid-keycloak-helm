@@ -275,6 +275,7 @@ no Scoutnet tokens, so members with "remember me" are asked for their password.
 | 0.9.0 | also `scoutid-consent-on-create` |
 | 0.10.0 | also the multi-account login (provider and theme): it answers `GET /realms/scoutid/scoutid/version` |
 | 0.11.0 | nothing more. Stored tokens are encrypted once the image has a provider release with token encryption; upgrade the chart before that image (see above) |
+| 0.12.0 | nothing more. `scoutid.deploymentName` takes effect with a provider release that reads it |
 
 Before upgrading:
 
@@ -304,8 +305,10 @@ What users and services notice:
 
 After upgrading:
 
-1. Set **Post login flow** on each identity provider ([data freshness](#data-freshness)) (0.8.0).
-2. Run `scripts/consent-audit.py`: existing clients keep their consent setting
+1. In dev, staging and every other non-production deployment, set [`scoutid.deploymentName`](#deployment-name); its
+   members then log in with their password once more (0.12.0).
+2. Set **Post login flow** on each identity provider ([data freshness](#data-freshness)) (0.8.0).
+3. Run `scripts/consent-audit.py`: existing clients keep their consent setting
    ([consent](#consent-by-default)) (0.9.0).
 
 ## The ScoutID realm
@@ -453,8 +456,8 @@ only makes the chooser forget the accounts of each browser (nobody is logged out
 With "remember me" ScoutID keeps the member's Scoutnet token, which does not expire. It is encrypted in the
 database with a key derived from a secret that is **never in values**. It is required while `scoutid.enabled`
 (rendering fails without it). Do not reuse the device cookie secret. Keycloak does not start if it is shorter
-than 32 characters. A stored token is deleted only when Scoutnet has revoked it (`/api/refresh_token` answers
-401 or 403); other errors keep it.
+than 32 characters. A stored token is deleted only when Scoutnet says it is dead (401 with its JSON error body,
+except the one saying that no token arrived, which points at a proxy); other errors keep it.
 
 | Value | Default | Notes |
 |---|---|---|
@@ -481,6 +484,23 @@ who has both the database and the key, so keep database backups and Secret or et
 
 Tokens that a release before 0.11.0 stored in clear text are encrypted on next use. To remove those of members
 who do not come back, see "Stored Scoutnet tokens" in the README of scoutid-keycloak-provider.
+
+#### Deployment name
+
+Scoutnet keeps one stored token per member and app id. Deployments that use the same app id replace each other's:
+a "remember me" login on dev would end the member's token in production.
+
+| Value | Default | Notes |
+|---|---|---|
+| `scoutid.deploymentName` | `""` | Leave empty in production. Set `dev`, `staging` and so on in every other deployment: up to 20 lowercase letters, digits or dashes |
+
+It reaches Keycloak as `SCOUTID_DEPLOYMENT_NAME`. Empty keeps the app id `scoutid-keycloak-scoutid` and the app name
+`ScoutID`; with a name they are `scoutid-keycloak-<name>-scoutid` and `ScoutID (<name>)`, which the member sees in
+Scoutnet.
+
+Tokens stored before the name was set were issued under production's app id and keep working until a "remember me"
+login in production, or in another deployment without a name, replaces them. Members of dev and staging therefore log
+in once more after it is set: only a new password login with "remember me" gives a token of the deployment's own.
 
 #### Guardian login
 
@@ -528,9 +548,9 @@ for `high`.
 
 | Level | Scope | Realm attribute | Default |
 |---|---|---|---|
-| low | `scoutid-level-low` | `scoutid.freshness.low.minutes` | 1440 (proposal) |
+| low | `scoutid-level-low` | `scoutid.freshness.low.minutes` | 1440 |
 | standard | none | `scoutid.freshness.standard.minutes` | 60 |
-| high | `scoutid-level-high` | `scoutid.freshness.high.minutes` | 15 (proposal) |
+| high | `scoutid-level-high` | `scoutid.freshness.high.minutes` | 15 |
 
 The provider enforces it at login and silent authentication (the browser flow, whose fetch
 interval can only tighten it) and on every token refresh, online and offline (the client
@@ -539,8 +559,8 @@ If Scoutnet refuses (the key, or any request with a 4xx other than 429), or no k
 refresh fails with `invalid_grant` and a login asks for the password.
 
 If Scoutnet does not answer (timeout, 5xx, 429), the stored data is used, up to a hard cap on its
-age. Past the cap a refresh fails with `invalid_grant` too. The caps are defaults a maintainer may
-change, with `configCli.extraConfig`:
+age. Past the cap a refresh fails with `invalid_grant` too. The caps can be changed with
+`configCli.extraConfig`:
 
 | Level | Realm attribute | Default |
 |---|---|---|
