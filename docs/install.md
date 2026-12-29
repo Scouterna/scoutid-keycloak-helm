@@ -41,14 +41,15 @@ The chart does not create it. Use Sealed Secrets, the recommended self-service
 path on this cluster:
 
 ```bash
-kubeseal --controller-namespace sealed-secrets --fetch-cert > pub-cert.pem
-
 kubectl create secret generic keycloak-admin -n proj-scoutid-dev \
   --from-literal=KC_BOOTSTRAP_ADMIN_USERNAME=admin \
   --from-literal=KC_BOOTSTRAP_ADMIN_PASSWORD="$(openssl rand -base64 24)" \
   --dry-run=client -o yaml \
-  | kubeseal --cert pub-cert.pem --format yaml > sealedsecret-keycloak-admin.yaml
+  | kubeseal --cert https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt --format yaml > sealedsecret-keycloak-admin.yaml
 ```
+
+Sealing needs no cluster login: the certificate is public, and only the cluster
+can decrypt what it seals.
 
 Commit the sealed file. It is bound to this cluster's key *and* to the namespace
 and name, so it cannot be moved between namespaces.
