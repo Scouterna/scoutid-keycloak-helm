@@ -269,6 +269,9 @@ lacks them. **Roll out the image first**, check that it runs, then upgrade the c
 **upgrade the chart first**. An older image ignores the token key, but a newer image without it stores and uses
 no Scoutnet tokens, so members with "remember me" are asked for their password.
 
+**Straight from 0.7.x to 0.12.0** with an image that has all of the below: move the image and the chart **in the
+same deployment change**. The chart needs the new image, and the new image needs the token key the chart passes in.
+
 | Chart | The image needs |
 |---|---|
 | 0.8.0 | a provider release with data freshness: `scoutid-data-freshness` and `scoutid-freshness-check` |
@@ -421,10 +424,13 @@ client registration. It does nothing afterwards: the client's switch is the only
 Every service uses the same login; no client needs a flow override. Several Scoutnet accounts can be
 logged in in one browser:
 
-- with one account, it is single sign-on as usual: used silently. Once it has signed out or expired, the
-  account chooser shows it greyed, so the member number need not be typed again;
-- with several, the chooser asks which one, once per service; after that the service gets the same account
-  silently. "Use another account", `prompt=select_account` and `login_hint` are how a service or user switches;
+- an interactive login shows the account chooser once the browser has an account, also with only one: one
+  click instead of the password. A signed-out or expired account is shown greyed, so the member number need not be
+  typed again. "Use another account" adds one;
+- silent requests (`prompt=none`, SAML `IsPassive`) use the account the service used last, or the only one, without
+  a page. A `login_hint` (SAML: the `Subject` `NameID`) naming the account the service used last is also silent;
+  any other hint shows the chooser with that account first;
+- `prompt=login`, `max_age` and SAML `ForceAuthn` go to the password form;
 - logging out keeps the account in the list; "Log out from all accounts" is on the logout confirmation page;
 - `kc_idp_hint` still sends a user who is not logged in to the named identity provider.
 
