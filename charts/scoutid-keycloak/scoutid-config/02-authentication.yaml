@@ -1,33 +1,59 @@
-# ScoutID browser login flow.
+# ScoutID login: the one browser flow, for every service.
 #
-# Two ALTERNATIVE executions: the cookie re-authenticator answers first if a valid
-# Scoutnet session cookie is present, otherwise the interactive authenticator runs.
-# Both IDs are registered by the provider JAR — see ScoutnetCookieAuthenticatorFactory
-# and ScoutnetAuthenticatorFactory.
+# Three ALTERNATIVE executions:
+#   1. the account chooser: single sign-on. It re-uses the Keycloak session of an account in this
+#      browser (one account: silently), refreshes it from Scoutnet at the interval below, or
+#      shows the chooser when there is something to choose;
+#   2. Keycloak's identity provider redirector, for kc_idp_hint (for example Microsoft login);
+#   3. the Scoutnet password form, with "remember me".
+# The ScoutID authenticator IDs are registered by the provider JAR (see
+# AccountChooserAuthenticatorFactory and ScoutidPasswordAuthenticatorFactory) and need
+# SCOUTID_DEVICE_COOKIE_SECRET (see docs/configuration.md). The chooser must stay a top-level
+# step of the flow.
+#
+# The second flow is for identity providers: set it as the provider's "Post login flow", or its
+# logins issue the stored data, however old (see docs/configuration.md).
 
 realm: scoutid
 
 authenticationFlows:
-  - alias: "ScoutID browser login"
-    description: "ScoutID browser login flow"
+  - alias: "ScoutID login"
+    description: "Single sign-on with several accounts, identity provider hint, Scoutnet password"
     providerId: basic-flow
     topLevel: true
     builtIn: false
     authenticationExecutions:
       - authenticatorFlow: false
-        authenticator: scoutnet-cookie-authenticator
+        authenticator: scoutid-account-chooser
         requirement: ALTERNATIVE
         priority: 10
-        authenticatorConfig: scoutid-cookie-config
+        authenticatorConfig: scoutid-login-config
       - authenticatorFlow: false
-        authenticator: scoutnet-authenticator
+        authenticator: identity-provider-redirector
         requirement: ALTERNATIVE
         priority: 20
+      - authenticatorFlow: false
+        authenticator: scoutid-password-account
+        requirement: ALTERNATIVE
+        priority: 30
+
+  - alias: "ScoutID post broker login"
+    description: "Refreshes a member's Scoutnet data after an identity provider login"
+    providerId: basic-flow
+    topLevel: true
+    builtIn: false
+    authenticationExecutions:
+      - authenticatorFlow: false
+        authenticator: scoutid-freshness-check
+        requirement: REQUIRED
+        priority: 10
 
 authenticatorConfig:
-  - alias: scoutid-cookie-config
+  # A new alias: the previous release's "scoutid-cookie-config" belongs to the flow it replaces, and
+  # keycloak-config-cli fails when a config moves between flows.
+  - alias: scoutid-login-config
     config:
       # 0 = always re-fetch from Scoutnet.
       scoutnet.fetch.interval.minutes: "60"
 
-browserFlow: "ScoutID browser login"
+browserFlow: "ScoutID login"

@@ -44,7 +44,7 @@ jobs:
           helm template kc "$CHART" \
             --set hostname.public=id.example.se \
             --set database.credentials.existingSecret=db \
-            --set admin.bootstrap.existingSecret=kc-admin \
+            --set admin.bootstrap.existingSecret=kc-admin --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
             | python3 scripts/check-scoutid-config.py
 
       - name: Package

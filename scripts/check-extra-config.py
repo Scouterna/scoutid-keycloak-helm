@@ -22,6 +22,7 @@ BASE = {
     "hostname": {"public": "id.example.se"},
     "database": {"credentials": {"existingSecret": "db"}},
     "admin": {"bootstrap": {"existingSecret": "kc-admin"}},
+    "scoutid": {"deviceCookie": {"existingSecret": "kc-device"}, "tokenKey": {"existingSecret": "t"}},
 }
 SESSION = {"realm": "scoutid", "ssoSessionIdleTimeout": 86400, "ssoSessionMaxLifespan": 2592000}
 
@@ -76,7 +77,8 @@ def main():
     data, job = expect_rendered("map form", cli({"10-session.yaml": SESSION}))
     if data is not None:
         if sorted(data) != ["01-realm.yaml", "02-authentication.yaml", "03-scopes.yaml",
-                            "04-clients.yaml", "05-master.yaml", "10-session.yaml"]:
+                            "04-clients.yaml", "05-master.yaml", "06-client-policies.yaml",
+                            "10-session.yaml"]:
             error(f"unexpected ConfigMap keys: {sorted(data)}")
         elif yaml.safe_load(data["10-session.yaml"]) != SESSION:
             error(f"map form changed in rendering: {data['10-session.yaml']!r}")

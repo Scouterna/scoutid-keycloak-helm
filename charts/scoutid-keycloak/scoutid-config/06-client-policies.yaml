@@ -1,0 +1,57 @@
+# The bundled client policies, one file because keycloak-config-cli replaces the realm's whole
+# client policy and profile set with what it is given: a hand-made client policy is removed on the
+# next sync. The image must contain a provider release that has both executors.
+#
+# Data freshness: before every token refresh, the provider's executor fetches Scoutnet data older
+# than the client allows (see 03-scopes.yaml and the realm attributes in 01-realm.yaml). Login and
+# silent authentication are handled by the browser flow.
+#
+# Consent by default: a new relying party asks the user "share this data with <service>?" on the
+# first login, without anyone having to remember the per-client switch. Relying parties are created
+# by hand in the admin console, so the switch cannot live in their config. Instead a client policy
+# runs when a client is created through the admin API (the console, keycloak-config-cli, scripts)
+# or dynamic client registration, and switches "Consent required" on. That happens on creation only:
+# afterwards the client's own switch is the only setting, and switching it off stays. The executor
+# is ScoutID's own: Keycloak's `consent-required` also forces or demands consent on every update.
+# Clients that exist already are not touched; list those that do not ask with
+# scripts/consent-audit.py. See docs/configuration.md.
+
+realm: scoutid
+
+clientProfiles:
+  profiles:
+    - name: scoutid-data-freshness
+      description: Refreshed tokens carry fresh Scoutnet data.
+      executors:
+        - executor: scoutid-data-freshness
+          configuration: {}
+    - name: scoutid-consent-on-create
+      description: A new client asks its users for consent.
+      executors:
+        - executor: scoutid-consent-on-create
+          configuration: {}
+
+clientPolicies:
+  policies:
+    - name: scoutid-data-freshness
+      description: Applies to every client.
+      enabled: true
+      conditions:
+        - condition: any-client
+          configuration: {}
+      profiles:
+        - scoutid-data-freshness
+    - name: scoutid-consent-by-default
+      description: Consent required is switched on when a client is created.
+      enabled: true
+      conditions:
+        # A policy needs a condition that votes yes; this one matches every way to create a client.
+        - condition: client-updater-context
+          configuration:
+            update-client-source:
+              - ByAuthenticatedUser
+              - ByAnonymous
+              - ByInitialAccessToken
+              - ByRegistrationAccessToken
+      profiles:
+        - scoutid-consent-on-create

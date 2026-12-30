@@ -58,12 +58,15 @@ jobs:
           check "admin ingress without admin host" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set ingress.admin.enabled=true
           check "ipAllowList on a non-Traefik controller" --set hostname.public=id.example.se --set hostname.admin=admin.id.example.se --set database.credentials.existingSecret=db --set ingress.className=nginx --set ingress.admin.enabled=true --set 'ingress.admin.ipAllowList={10.0.0.0/8}'
           check "waitForDb with no resolvable host" --set hostname.public=id.example.se --set database.external.fromSecret=false --set 'database.external.jdbcUrl=jdbc:postgresql://h:5432/d' --set database.credentials.existingSecret=s --set initContainers.waitForDb.enabled=true
-          check "empty image.tag" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set image.tag=
+          check "empty image.tag" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set image.tag=
           check "non-integer ttlSecondsAfterFinished" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set configCli.ttlSecondsAfterFinished=600s
           check "scoutid config without a bootstrap admin secret" --set hostname.public=id.example.se --set database.credentials.existingSecret=db
-          check "scoutid config plus existingConfigMap" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set configCli.existingConfigMap=mine
-          check "scoutid.realm disagreeing with the bundled config" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.realm=wrong-realm
-          check "configDir together with existingConfigMap" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.enabled=false --set configCli.enabled=true --set configCli.configDir=scoutid-config --set configCli.existingConfigMap=mine
+          check "scoutid config without a device cookie secret" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.tokenKey.existingSecret=t
+          check "invalid scoutid.deploymentName" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set scoutid.deploymentName=Dev_1
+          check "scoutid config without a token key secret" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c
+          check "scoutid config plus existingConfigMap" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set configCli.existingConfigMap=mine
+          check "scoutid.realm disagreeing with the bundled config" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set scoutid.realm=wrong-realm
+          check "configDir together with existingConfigMap" --set hostname.public=id.example.se --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t --set scoutid.enabled=false --set configCli.enabled=true --set configCli.configDir=scoutid-config --set configCli.existingConfigMap=mine
           exit $fail
 
       - name: Reported realm must equal the realm actually imported
@@ -74,8 +77,11 @@ jobs:
           helm template kc "$CHART" \
             --set hostname.public=id.example.se \
             --set database.credentials.existingSecret=db \
-            --set admin.bootstrap.existingSecret=kc-admin \
+            --set admin.bootstrap.existingSecret=kc-admin --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
             | python3 scripts/check-scoutid-config.py
+
+      - name: consent-audit.py must page and list exactly the clients that do not ask
+        run: python3 scripts/test-consent-audit.py
 
       - name: Config-source combinations must behave as specified
         run: python3 scripts/check-config-matrix.py
@@ -101,7 +107,7 @@ jobs:
           for extra in "--set cache.enabled=true --set replicaCount=2" ""; do
             if ! helm template kc "$CHART" \
               --set hostname.public=id.example.se \
-              --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a \
+              --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
               $extra | python3 scripts/check-service-ports.py; then
               echo "::error::dangling targetPort with: ${extra:-defaults}"
               fail=1
@@ -121,7 +127,7 @@ jobs:
               --set ingress.admin.enabled=true \
               --set "ingress.type=$t" \
               --set database.credentials.existingSecret=db \
-              --set admin.bootstrap.existingSecret=a >/dev/null 2>&1; then
+              --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t >/dev/null 2>&1; then
               echo "::error::ingress.type=$t fails to render with a wildcard host"
               fail=1
             else
@@ -133,7 +139,7 @@ jobs:
           dupes=$(helm template kc "$CHART" \
             --set hostname.public=id.example.se \
             --set database.credentials.existingSecret=db \
-            --set admin.bootstrap.existingSecret=a \
+            --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
             --set 'ingress.annotations.cert-manager\.io/cluster-issuer=mine' \
             | grep -c 'cert-manager.io/cluster-issuer:')
           if [ "$dupes" -ne 1 ]; then
@@ -152,7 +158,7 @@ jobs:
           count() {
             helm template kc "$CHART" \
               --set hostname.public=id.example.se --set hostname.admin=admin.id.example.se \
-              --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a \
+              --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
               --set ingress.admin.enabled=true --set 'ingress.admin.ipAllowList={10.0.0.0/8}' \
               "$@" 2>/dev/null | grep -c 'traefik.io' || true
           }
@@ -175,7 +181,7 @@ jobs:
         run: |
           helm template kc "$CHART" \
             --set hostname.public=id.example.se \
-            --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a \
+            --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
             --set ingress.type=ingressroute \
             --set ingress.public.rootRedirect.enabled=true \
             --set 'ingress.public.paths={/}' \
@@ -187,7 +193,7 @@ jobs:
           # over HTTP. A mounted token is credential exposure for no benefit.
           helm template kc "$CHART" \
             --set hostname.public=id.example.se \
-            --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a \
+            --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
             --set admin.ensurePermanentAdmin.enabled=true \
             --set admin.ensurePermanentAdmin.existingSecret=perm \
             | python3 scripts/check-job-hardening.py
@@ -198,7 +204,7 @@ jobs:
           # "annotations:" key parses as null rather than a map.
           helm template kc "$CHART" \
             --set hostname.public=id.example.se \
-            --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a \
+            --set database.credentials.existingSecret=db --set admin.bootstrap.existingSecret=a --set scoutid.deviceCookie.existingSecret=c --set scoutid.tokenKey.existingSecret=t \
             --set scoutid.enabled=false --set configCli.enabled=true \
             --set configCli.existingConfigMap=mine \
             | python3 scripts/check-job-annotations.py

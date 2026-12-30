@@ -18,7 +18,8 @@ import tempfile
 import yaml
 
 CHART = "charts/scoutid-keycloak"
-BASE = {"hostname": {"public": "id.example.se"}, "admin": {"bootstrap": {"existingSecret": "a"}}}
+BASE = {"hostname": {"public": "id.example.se"}, "admin": {"bootstrap": {"existingSecret": "a"}},
+        "scoutid": {"deviceCookie": {"existingSecret": "d"}, "tokenKey": {"existingSecret": "t"}}}
 SECRET = {"credentials": {"existingSecret": "proj-db"}}
 
 failed = 0

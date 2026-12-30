@@ -1,0 +1,20 @@
+name: E2E
+
+# Runs the ScoutID end-to-end suite (real image, Postgres, mock Scoutnet, fake BankID) against this
+# PR's chart: the realm config under charts/scoutid-keycloak/scoutid-config is what gets imported.
+# The suite and this reusable workflow live in Scouterna/scoutid-keycloak.
+# NOTE: this fails until that workflow (e2e.yml, branch feat/e2e-foundation) is on its main branch;
+# merge that first (see docs/test-and-release-plan.md there, "Merge order").
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    uses: Scouterna/scoutid-keycloak/.github/workflows/e2e.yml@main
+    with:
+      # A pull request from a fork has no such ref in this repository and cannot be tested this way.
+      helm-ref: ${{ github.event.pull_request.head.sha }}

@@ -24,6 +24,8 @@ BASE = [
     "--set", "hostname.public=id.example.se",
     "--set", "database.credentials.existingSecret=db",
     "--set", "admin.bootstrap.existingSecret=kc-admin",
+    "--set", "scoutid.deviceCookie.existingSecret=kc-device",
+    "--set", "scoutid.tokenKey.existingSecret=kc-token",
     "--set", "podDisruptionBudget.enabled=true",
 ]
 

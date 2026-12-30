@@ -262,6 +262,58 @@ without it is **ignored silently** — no error anywhere, just no metrics. On a 
 whose selector differs, change this label. Where there is no Prometheus operator, set
 `metrics.serviceMonitor.enabled: false`.
 
+## Upgrading from 0.7.x
+
+The configuration depends on parts of the image, and keycloak-config-cli fails on an image that
+lacks them. **Roll out the image first**, check that it runs, then upgrade the chart. The exception is 0.11.0:
+**upgrade the chart first**. An older image ignores the token key, but a newer image without it stores and uses
+no Scoutnet tokens, so members with "remember me" are asked for their password.
+
+**Straight from 0.7.x to 0.12.0** with an image that has all of the below: move the image and the chart **in the
+same deployment change**. The chart needs the new image, and the new image needs the token key the chart passes in.
+
+| Chart | The image needs |
+|---|---|
+| 0.8.0 | a provider release with data freshness: `scoutid-data-freshness` and `scoutid-freshness-check` |
+| 0.9.0 | also `scoutid-consent-on-create` |
+| 0.10.0 | also the multi-account login (provider and theme): it answers `GET /realms/scoutid/scoutid/version` |
+| 0.11.0 | nothing more. Stored tokens are encrypted once the image has a provider release with token encryption; upgrade the chart before that image (see above) |
+| 0.12.0 | nothing more. `scoutid.deploymentName` takes effect with a provider release that reads it |
+
+Before upgrading:
+
+1. Create the [device cookie secret](#device-cookie-secret); rendering fails without it (0.10.0).
+2. Remove browser flow overrides on clients that point at `ScoutID browser login`, or
+   keycloak-config-cli cannot delete the flow (0.10.0).
+3. Create the [token encryption key](#token-encryption-key) in every environment; rendering fails without it
+   (0.11.0).
+4. Note client policies and profiles made by hand in the console: the chart's own replace the
+   realm's whole set. Move what you need into the chart (0.8.0).
+
+What users and services notice:
+
+- Sessions without "remember me" now last 60 minutes, and those older than that **end at the
+  upgrade**. Younger ones end at their next refresh if ScoutID neither holds a key for the user nor
+  knows when the data was fetched (provider releases up to 1.0.2 did not record that for password
+  logins). Expect users without "remember me" to log in again (0.8.0).
+- A refresh is refused with `invalid_grant` when the data cannot be kept
+  [fresh](#data-freshness), and token exchange is refused (0.8.0).
+- Nothing from token encryption: Scoutnet tokens stored in clear text are encrypted the next time they are used
+  (0.11.0).
+- While the image with token encryption rolls out, a pod of the old image sends an encrypted token to Scoutnet and
+  is refused: that member types the password once, or a refresh fails with `invalid_grant`. Nothing is deleted, and
+  rolling the image back is safe in the same way (0.11.0).
+- Keycloak now refuses to start when the device cookie secret or the token key is shorter than 32 characters (with
+  the image of 0.11.0 or later).
+
+After upgrading:
+
+1. In dev, staging and every other non-production deployment, set [`scoutid.deploymentName`](#deployment-name); its
+   members then log in with their password once more (0.12.0).
+2. Set **Post login flow** on each identity provider ([data freshness](#data-freshness)) (0.8.0).
+3. Run `scripts/consent-audit.py`: existing clients keep their consent setting
+   ([consent](#consent-by-default)) (0.9.0).
+
 ## The ScoutID realm
 
 | Value | Default | Notes |
@@ -298,23 +350,169 @@ What it contains:
 - **`01-realm.yaml`** — theme `scoutid`, Swedish/English with `sv` default, token and
   session lifetimes, admin events, and the full user-profile schema. Scoutnet is the credential
   authority, so self-registration, password reset and email login are all off.
-- **`02-authentication.yaml`** — the `ScoutID browser login` flow (cookie
-  re-authenticator, falling back to the interactive Scoutnet authenticator) bound as
-  the realm's browser flow.
+- **`02-authentication.yaml`** — the `ScoutID login` flow, bound as the realm's browser
+  flow and used by every service (see [ScoutID login](#scoutid-login)), and the
+  `ScoutID post broker login` flow for identity providers (see [data freshness](#data-freshness)).
 - **`03-scopes.yaml`** — the claims contract: `profile`, `email` and `phone` extended
-  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope.
+  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope, the two
+  [data freshness](#data-freshness) class scopes and `scoutid-guardian-login` (see
+  [Guardian login](#guardian-login)). `profile` also carries `scoutid_relation` (always
+  `self` for now), so every service gets it. Every scope shown on the consent screen has a
+  Swedish and English consent text (see [Consent](#consent-by-default)).
 - **`04-clients.yaml`** — `account` (needs the scopes to render attributes) and
   `security-admin-console` (pinned to the built-in browser flow).
 - **`05-master.yaml`** — realm `master`: brute-force protection, admin events and their
   expiration.
   CI rejects any other key there, because a flow or theme change in `master` could
   lock every administrator out.
+- **`06-client-policies.yaml`** — the client policies that keep the data in refreshed
+  tokens [fresh](#data-freshness) and make consent the default (see
+  [Consent](#consent-by-default)). Their executors come from the provider JAR: the image must
+  contain a provider release that has `scoutid-data-freshness` and `scoutid-consent-on-create`,
+  or the config job fails.
 
 Relying-party clients are **not** included. They carry per-environment secrets and
 redirect URIs, so they are registered separately.
+A new one asks its users for consent; see [Consent](#consent-by-default).
 
 `admin.bootstrap.existingSecret` is required while this is enabled — config-cli
 authenticates as that admin.
+
+### Consent by default
+
+A user who logs in to a service for the first time is asked whether to share their data
+with it; the answer is remembered per user and client. Keycloak's switch for this is per
+client (`consentRequired`, **Consent required** in the console), and relying parties are
+created by hand, so the chart does not rely on anyone remembering it.
+`06-client-policies.yaml` declares a client policy whose `scoutid-consent-on-create`
+executor switches it on when a client is **created** through the admin API or dynamic
+client registration. It does nothing afterwards: the client's switch is the only setting.
+
+- **Switching it off.** Only for a first-party service that already receives the same data
+  from Scoutnet's back-end, so that asking the user protects nothing, as decided per service
+  by the ScoutID admins. In the admin console, realm `scoutid`: **Clients** → the service →
+  **Settings** → **Consent required** off → **Save**. It stays off until someone switches it
+  on again. A client cannot be created with it off. This is a default against forgetting,
+  not a security boundary: anyone with `manage-clients` can change the switch.
+- **Clients in code** (`configCli`). Creating one counts like any other creation, so
+  `consentRequired: false` in the file is overridden when the client is first created. It
+  applies the next time config-cli imports that file, and config-cli skips a file that has not
+  changed: change it, or switch consent off in the console.
+- **Built-in clients** exist before the policy and are only ever updated, so they keep
+  Keycloak's setting (off).
+- **Dynamic client registration** is not turned on or off by this chart: Keycloak's defaults
+  apply. Anonymous registration is rejected by the default Trusted Hosts policy, and a
+  client registered with an initial access token (created by an admin) gets consent too.
+- **Machine clients** (`client_credentials`, service accounts) are not affected: consent is
+  a browser step and is not part of those grants.
+- **Audit and existing clients.** The policy only acts on creation, so clients that exist at
+  the upgrade, or arrive through a realm or partial import, keep their setting.
+  `scripts/consent-audit.py` lists the clients (browser, device flow and CIBA) that do not ask; run it after the upgrade and
+  whenever you want the overview, and switch **Consent required** on for those that should
+  ask. It changes nothing.
+- **Scopes.** The consent screen lists scopes with `display.on.consent.screen`. Their texts
+  are message keys (`consent.screen.text: ${scoutidConsentProfile}`) translated under
+  `localizationTexts` in `01-realm.yaml` (`sv`, `en`). A new scope that releases data
+  needs both.
+- **Policy ownership.** keycloak-config-cli replaces the realm's whole client policy and
+  profile set, so a client policy made by hand in the console is removed on the next sync,
+  and one added through `extraConfig` would replace this one. Add further policies to
+  `06-client-policies.yaml`.
+
+### ScoutID login
+
+Every service uses the same login; no client needs a flow override. Several Scoutnet accounts can be
+logged in in one browser:
+
+- an interactive login shows the account chooser once the browser has an account, also with only one: one
+  click instead of the password. A signed-out or expired account is shown greyed, so the member number need not be
+  typed again. "Use another account" adds one;
+- silent requests (`prompt=none`, SAML `IsPassive`) use the account the service used last, or the only one, without
+  a page. A `login_hint` (SAML: the `Subject` `NameID`) naming the account the service used last is also silent;
+  any other hint shows the chooser with that account first;
+- `prompt=login`, `max_age` and SAML `ForceAuthn` go to the password form;
+- logging out keeps the account in the list; "Log out from all accounts" is on the logout confirmation page;
+- `kc_idp_hint` still sends a user who is not logged in to the named identity provider.
+
+The behaviour in detail: `docs/multi-account.md` in scoutid-keycloak-provider. This flow needs an image
+with the multi-account login (see [upgrading](#upgrading-from-07x)).
+
+A client with a browser flow override of its own does not get this login. Remove overrides that pointed
+at the previous flow before upgrading, or keycloak-config-cli cannot delete it.
+
+#### Device cookie secret
+
+The list of a browser's accounts is a cookie signed with a secret that is **never in values**. It is
+required while `scoutid.enabled` (rendering fails without it). Keycloak does not start if it is shorter than 32
+characters:
+
+| Value | Default | Notes |
+|---|---|---|
+| `scoutid.deviceCookie.existingSecret` | `""` | Name of an existing Secret. **Required** |
+| `scoutid.deviceCookie.secretKey` | `secret` | Key holding the secret: random, at least 32 characters (`openssl rand -base64 48`) |
+| `scoutid.deviceCookie.previousSecretKey` | `""` | Optional key holding the previous secret while rotating |
+
+It reaches Keycloak as `SCOUTID_DEVICE_COOKIE_SECRET` (and `..._PREVIOUS`). To rotate: put the new
+secret in `secretKey`, the old one in `previousSecretKey`, and remove the old one 90 days later: the cookie
+lives that long, and one signed with the old secret is rewritten at its next use. Changing the secret without keeping the previous one
+only makes the chooser forget the accounts of each browser (nobody is logged out of Keycloak).
+
+#### Token encryption key
+
+With "remember me" ScoutID keeps the member's Scoutnet token, which does not expire. It is encrypted in the
+database with a key derived from a secret that is **never in values**. It is required while `scoutid.enabled`
+(rendering fails without it). Do not reuse the device cookie secret. Keycloak does not start if it is shorter
+than 32 characters. A stored token is deleted only when Scoutnet says it is dead (401 with its JSON error body,
+except the one saying that no token arrived, which points at a proxy); other errors keep it.
+
+| Value | Default | Notes |
+|---|---|---|
+| `scoutid.tokenKey.existingSecret` | `""` | Name of an existing Secret. **Required** |
+| `scoutid.tokenKey.secretKey` | `secret` | Key holding the secret: random, at least 32 characters (`openssl rand -base64 48`) |
+| `scoutid.tokenKey.previousSecretKey` | `""` | Optional key holding the previous secret while rotating |
+
+It reaches Keycloak as `SCOUTID_TOKEN_KEY` (and `..._PREVIOUS`).
+
+It protects copies of the database, its backups and `kc.sh export` files. It does not protect against somebody
+who has both the database and the key, so keep database backups and Secret or etcd backups apart.
+
+**Rotation.** Restart Keycloak after each change of the Secret.
+
+1. Put the new secret in `secretKey` and the old one in `previousSecretKey`. A token moves to the new key the
+   next time it is used. (During a rolling restart, pods that do not know the new key yet treat tokens written
+   with it as missing; to avoid that, first roll out the new secret as the previous one.)
+2. Keep the previous secret for as long as a stored token may still be used: the longest "remember me" or offline
+   session (60 days with the chart's defaults).
+3. Remove `previousSecretKey` and destroy the old secret. Members whose token had not moved type their password
+   once. Database backups made with the old secret can no longer be decrypted.
+
+**A lost key** locks nobody out: each member types the password once.
+
+Tokens that a release before 0.11.0 stored in clear text are encrypted on next use. To remove those of members
+who do not come back, see "Stored Scoutnet tokens" in the README of scoutid-keycloak-provider.
+
+#### Deployment name
+
+Scoutnet keeps one stored token per member and app id. Deployments that use the same app id replace each other's:
+a "remember me" login on dev would end the member's token in production.
+
+| Value | Default | Notes |
+|---|---|---|
+| `scoutid.deploymentName` | `""` | Leave empty in production. Set `dev`, `staging` and so on in every other deployment: up to 20 lowercase letters, digits or dashes |
+
+It reaches Keycloak as `SCOUTID_DEPLOYMENT_NAME`. Empty keeps the app id `scoutid-keycloak-scoutid` and the app name
+`ScoutID`; with a name they are `scoutid-keycloak-<name>-scoutid` and `ScoutID (<name>)`, which the member sees in
+Scoutnet.
+
+Tokens stored before the name was set were issued under production's app id and keep working until a "remember me"
+login in production, or in another deployment without a name, replaces them. Members of dev and staging therefore log
+in once more after it is set: only a new password login with "remember me" gives a token of the deployment's own.
+
+#### Guardian login
+
+One setting per service: give the client the scope `scoutid-guardian-login` as a **default** client scope
+to allow guardian logins. Without it the service is "self only". Guardian login is not available yet, so the
+scope has no effect today.
 
 ### Production defaults
 
@@ -322,15 +520,16 @@ Settled in a review against production defaults before go-live (2026-10-01):
 
 | Setting | Value | Why |
 |---|---|---|
-| `ssoSessionIdleTimeout` / `ssoSessionMaxLifespan` | 1 day | A login on a shared computer, such as one in a scout hut, does not stay valid for a month |
+| `ssoSessionIdleTimeout` / `ssoSessionMaxLifespan` | 60 minutes | Without "remember me" no Scoutnet key is stored, so the session lasts as long as the data is fresh |
 | `ssoSessionIdleTimeoutRememberMe` / `ssoSessionMaxLifespanRememberMe` | 30 days | Ticking "remember me" keeps the convenience |
-| `offlineSessionMaxLifespanEnabled` / `offlineSessionMaxLifespan` | on, 60 days | `offline_access` is a default role, so any client can get offline tokens; without a maximum they live as long as they are used |
+| `offlineSessionIdleTimeout` | 30 days | An offline token that is not used expires |
+| `offlineSessionMaxLifespanEnabled` / `offlineSessionMaxLifespan` | on, 60 days | `offline_access` is a default role, so any client can ask for offline tokens (an optional scope, never a default one); without a maximum they live as long as they are used |
 | `adminEventsEnabled` / `adminEventsDetailsEnabled` | on, in `scoutid` and `master` | Several admins (Dex, the admin GUI) can change clients; this records who changed what |
 | `adminEventsExpiration` (realm attribute) | 1 year, in both realms | Bounds the table; every config-cli sync adds a few events too |
 | `bruteForceProtected` | on, in `master` only | See below |
 
 Session lengths affect relying parties. An app that expects a month-long session
-logs its users in again after a day unless they ticked "remember me". Override
+logs its users in again after an hour unless they ticked "remember me". Override
 them per environment if an app needs time to adapt:
 
 ```yaml
@@ -339,9 +538,58 @@ configCli:
   extraConfig:
     10-session.yaml:
       realm: scoutid
-      ssoSessionIdleTimeout: 604800
-      ssoSessionMaxLifespan: 604800
+      ssoSessionIdleTimeout: 28800    # 8 hours
+      ssoSessionMaxLifespan: 28800
 ```
+
+A session without "remember me" that outlives the freshness window cannot refresh its
+tokens past it: there is no key to fetch with.
+
+### Data freshness
+
+Each service has a **security level**, a **default client scope** of the client set in the admin
+console. Today it decides how old the Scoutnet data in a token may be (and, for `high`, the session
+limits below are recommended). Planned, not built: two-factor authentication and step-up per login
+for `high`.
+
+| Level | Scope | Realm attribute | Default |
+|---|---|---|---|
+| low | `scoutid-level-low` | `scoutid.freshness.low.minutes` | 1440 |
+| standard | none | `scoutid.freshness.standard.minutes` | 60 |
+| high | `scoutid-level-high` | `scoutid.freshness.high.minutes` | 15 |
+
+The provider enforces it at login and silent authentication (the browser flow, whose fetch
+interval can only tighten it) and on every token refresh, online and offline (the client
+policy in `06-client-policies.yaml`). Older data is fetched with the stored Scoutnet key.
+If Scoutnet refuses (the key, or any request with a 4xx other than 429), or no key is stored, a
+refresh fails with `invalid_grant` and a login asks for the password.
+
+If Scoutnet does not answer (timeout, 5xx, 429), the stored data is used, up to a hard cap on its
+age. Past the cap a refresh fails with `invalid_grant` too. The caps can be changed with
+`configCli.extraConfig`:
+
+| Level | Realm attribute | Default |
+|---|---|---|
+| low | `scoutid.freshness.low.cap.minutes` | 10080 (7 days) |
+| standard | `scoutid.freshness.standard.cap.minutes` | 1440 (24 hours) |
+| high | `scoutid.freshness.high.cap.minutes` | 0: nothing older than the level's 15 minutes |
+
+So that a slow Scoutnet does not tie up Keycloak, each node waits at most 3 seconds for a whole
+answer, runs at most 8 such fetches at once, and does not ask about a user again for 2 minutes
+after an unanswered request. The stored data and the cap apply in the meantime.
+
+Token exchange is refused by the same client policy: it would issue tokens without any of this.
+
+**Identity providers** (for example Microsoft login, also through `kc_idp_hint`): open each one in
+the admin console and set **Post login flow** to `ScoutID post broker login`. That step refreshes a
+member's data by the same rules and refuses the login otherwise, so a member who has not ticked
+"remember me" at a ScoutID password login in the meantime is asked to use that instead. Without the
+flow, such a login issues the stored data however old it is. Users who are not Scoutnet members pass.
+
+Session limits of a high level service are Keycloak's own per-client settings, not part of the
+scope: **Advanced** → *Client session idle/max* (for example 8 hours), and the tool sends
+`max_age` in its authorization request to require a recent login: ScoutID then asks for the
+password again when the last one is older (the same for `prompt=login` and SAML `ForceAuthn`).
 
 **Brute-force protection is on in `master` and deliberately off in `scoutid`.**
 Keycloak counts failures against the user the login flow identified. In
@@ -441,8 +689,8 @@ configCli:
   extraConfig:
     10-session.yaml:
       realm: scoutid
-      ssoSessionIdleTimeout: 86400      # 1 day
-      ssoSessionMaxLifespan: 604800     # 7 days
+      ssoSessionIdleTimeout: 28800      # 8 hours
+      ssoSessionMaxLifespan: 86400      # 1 day
 ```
 
 Each key is a file name and each value the file's content, either as a map (as
@@ -457,7 +705,7 @@ Rules, each enforced at render time because the runtime failure is silent:
 | Rule | What would happen otherwise |
 |---|---|
 | `configCli.enabled: true` is required | The entry is never mounted |
-| The name must sort after the bundled `05-master.yaml` (use `06-` to `99-`) | The bundled file runs after yours and undoes it on every sync |
+| The name must sort after the bundled `06-client-policies.yaml` (use `07-` to `99-`) | The bundled file runs after yours and undoes it on every sync |
 | The name must not match a bundled file or a `configDir` file | One file silently replaces the other |
 | `realm:` must be `scoutid` (or `master`) | keycloak-config-cli creates a second, empty realm under the misspelt name |
 | Cannot be combined with `existingConfigMap` | Your ConfigMap replaces the chart's, so the entry is never mounted |
@@ -486,7 +734,7 @@ to be overwritten on the next sync. Two resource types are not owned by Git:
 | Resource | Owner | On sync |
 |---|---|---|
 | Realm settings, authentication flows, client scopes, protocol mappers, user profile | **Git** | Overwritten — manual edits are reverted |
-| Clients (relying parties) | **Maintainers**, by hand or through a separate GUI | Left alone |
+| Clients (relying parties) | **Maintainers**, by hand or through a separate GUI | Left alone; new ones get `consentRequired` (see [Consent](#consent-by-default)) |
 | Groups (one per kår) and user memberships | **The Scoutnet provider**, at login | Left alone |
 
 The chart therefore pins `IMPORT_MANAGED_CLIENT` and `IMPORT_MANAGED_GROUP` to
@@ -515,7 +763,7 @@ files into one full-realm document, silently start deleting.
 `configCli.enabled` adds *your* configuration (`extraConfig` and/or `configDir`) on
 top of the bundled ScoutID files; all land in one ConfigMap, applied in filename
 order. Name your files so they sort
-after the bundled `01-`–`05-` ones (e.g. `10-clients.yaml`); a filename that collides
+after the bundled `01-`–`06-` ones (e.g. `10-clients.yaml`); a filename that collides
 with a bundled file is rejected at render time rather than silently replacing it.
 `configCli.existingConfigMap` replaces the config entirely, so it cannot be combined
 with `scoutid.enabled`, nor with `configCli.configDir` — the ConfigMap would win and

@@ -7,10 +7,14 @@ realm: scoutid
 enabled: true
 
 accessTokenLifespan: 300          # 5 minutes
-ssoSessionIdleTimeout: 86400      # 1 day
-ssoSessionMaxLifespan: 86400      # 1 day
+# Without "remember me" no Scoutnet key is stored, so the data cannot be refreshed: the session
+# lasts the freshness window, then a password again.
+ssoSessionIdleTimeout: 3600       # 60 minutes
+ssoSessionMaxLifespan: 3600       # 60 minutes
 ssoSessionIdleTimeoutRememberMe: 2592000   # 30 days
 ssoSessionMaxLifespanRememberMe: 2592000   # 30 days
+# Offline tokens: opt-in per request (offline_access is an optional scope), and limited.
+offlineSessionIdleTimeout: 2592000         # 30 days
 offlineSessionMaxLifespanEnabled: true     # default: offline tokens live while used
 offlineSessionMaxLifespan: 5184000         # 60 days
 
@@ -29,6 +33,26 @@ supportedLocales:
   - en
 defaultLocale: sv
 
+# Texts the theme does not have. scoutidConsent*: consent screen, one per scope
+# (consent.screen.text in 03-scopes.yaml), saying what the scope releases in the user's words.
+# scoutidStaleData: an identity provider login refused because the Scoutnet data is out of date
+# (the post login step in 02-authentication.yaml).
+localizationTexts:
+  sv:
+    scoutidConsentProfile: Ditt namn, användarnamn, födelsedatum, profilbild, språk och medlemsnummer
+    scoutidConsentEmail: Dina e-postadresser (primär, Scouterna och alternativ)
+    scoutidConsentPhone: Ditt mobilnummer
+    scoutidConsentMemberships: Din primära scoutkår, dina medlemskap och roller i scoutkårer samt kårernas e-postadresser
+    scoutidConsentOffline: Förbli inloggad i tjänsten även när du inte använder den
+    scoutidStaleData: Dina uppgifter från Scoutnet är för gamla. Logga in med medlemsnummer och lösenord.
+  en:
+    scoutidConsentProfile: Your name, username, date of birth, profile picture, language and member number
+    scoutidConsentEmail: Your email addresses (primary, Scouterna and alternative)
+    scoutidConsentPhone: Your mobile number
+    scoutidConsentMemberships: Your primary scout group, your memberships and roles in scout groups, and the groups' email addresses
+    scoutidConsentOffline: Stay signed in to the service even when you are not using it
+    scoutidStaleData: Your data from Scoutnet is out of date. Log in with your member number and password.
+
 registrationAllowed: false
 resetPasswordAllowed: false
 rememberMe: true
@@ -41,6 +65,15 @@ editUsernameAllowed: false
 attributes:
   userProfileEnabled: "true"
   adminEventsExpiration: "31536000"   # 1 year; config-cli syncs add events too
+  # How old Scoutnet data may be in tokens, per client security level (see 03-scopes.yaml and
+  # 06-client-policies.yaml).
+  scoutid.freshness.low.minutes: "1440"       # 24 hours
+  scoutid.freshness.standard.minutes: "60"
+  scoutid.freshness.high.minutes: "15"
+  # Hard cap: how old stored data may get while Scoutnet does not answer.
+  scoutid.freshness.low.cap.minutes: "10080"     # 7 days
+  scoutid.freshness.standard.cap.minutes: "1440" # 24 hours
+  scoutid.freshness.high.cap.minutes: "0"       # none: fails when fresh data can't be fetched
 
 userProfile:
   # The provider writes one group_email_<groupId> attribute per group; those names

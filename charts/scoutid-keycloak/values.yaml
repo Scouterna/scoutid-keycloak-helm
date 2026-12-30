@@ -9,6 +9,8 @@ image:
   repository: ghcr.io/scouterna/scoutid-keycloak
   # Upstream publishes only `latest` and `sha-<short>` — there is no semver tag,
   # so this cannot default to appVersion. Pin a sha- tag for production.
+  # The ScoutID config needs an image with the multi-account login: see
+  # docs/configuration.md#upgrading-from-07x.
   tag: latest
   pullPolicy: IfNotPresent
   pullSecrets: []
@@ -126,6 +128,24 @@ scoutid:
   # The realm is fixed by the bundled config. Leave empty to read it from there;
   # setting a different value is rejected rather than silently ignored.
   realm: ""
+  # Names this deployment to Scoutnet (app id and app name). Leave empty in production only: set "dev",
+  # "staging" and so on elsewhere, or a login there replaces the member's stored token in production.
+  # Up to 20 lowercase letters, digits or dashes. See docs/configuration.md#deployment-name.
+  deploymentName: ""
+  # Signs the device cookie of the ScoutID login flow. An existing Secret, required while
+  # scoutid.enabled; there is deliberately no value to put a secret in.
+  # See docs/configuration.md#device-cookie-secret.
+  deviceCookie:
+    existingSecret: ""
+    secretKey: secret            # at least 32 characters, random
+    previousSecretKey: ""        # optional key holding the old secret while rotating
+  # Encrypts the members' Scoutnet tokens in the database. An existing Secret, required while
+  # scoutid.enabled; do not reuse the device cookie secret.
+  # See docs/configuration.md#token-encryption-key.
+  tokenKey:
+    existingSecret: ""
+    secretKey: secret            # at least 32 characters, random
+    previousSecretKey: ""        # optional key holding the old secret while rotating
 
 # keycloak-config-cli. Applies scoutid config above, and/or your own from configDir.
 # Group renames through config-cli are destructive even with

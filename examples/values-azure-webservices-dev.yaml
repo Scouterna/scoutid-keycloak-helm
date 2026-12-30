@@ -17,6 +17,12 @@ admin:
   bootstrap:
     existingSecret: keycloak-admin       # SealedSecret; see docs/install.md
 
+scoutid:
+  deviceCookie:
+    existingSecret: keycloak-device-cookie   # key: secret
+  tokenKey:
+    existingSecret: keycloak-token-key       # key: secret
+
 ingress:
   type: ingress
   className: traefik

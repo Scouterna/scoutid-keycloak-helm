@@ -54,6 +54,26 @@ can decrypt what it seals.
 Commit the sealed file. It is bound to this cluster's key *and* to the namespace
 and name, so it cannot be moved between namespaces.
 
+The same way, create the Secret that signs the ScoutID device cookie (one per environment) and name it in
+`scoutid.deviceCookie.existingSecret`:
+
+```bash
+kubectl create secret generic keycloak-device-cookie -n proj-scoutid-dev \
+  --from-literal=secret="$(openssl rand -base64 48)" \
+  --dry-run=client -o yaml \
+  | kubeseal --cert https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt --format yaml > sealedsecret-keycloak-device-cookie.yaml
+```
+
+And the one that encrypts the stored Scoutnet tokens, named in `scoutid.tokenKey.existingSecret`. It is a separate
+secret; do not reuse the device cookie's:
+
+```bash
+kubectl create secret generic keycloak-token-key -n proj-scoutid-dev \
+  --from-literal=secret="$(openssl rand -base64 48)" \
+  --dry-run=client -o yaml \
+  | kubeseal --cert https://raw.githubusercontent.com/Scouterna/azure-webservices/main/k8s/access/sealed-secrets.crt --format yaml > sealedsecret-keycloak-token-key.yaml
+```
+
 If a value must outlive the cluster or be centrally rotated, use External Secrets
 against the `azure-kv` ClusterSecretStore instead. One constraint: `ExternalSecret`
 is **not** whitelisted in the `apps-dev` / `apps-prod` AppProjects, so it must live
@@ -63,7 +83,7 @@ in `k8s/projects/proj-scoutid/infra/`, not in the app chart.
 
 ```bash
 helm install scoutid-keycloak oci://ghcr.io/scouterna/charts/scoutid-keycloak \
-  --version 0.7.0 -n proj-scoutid-dev \
+  --version 0.12.0 -n proj-scoutid-dev \
   -f examples/values-azure-webservices-dev.yaml
 ```
 
@@ -181,6 +201,10 @@ With a single replica the strategy is `Recreate`, so there is a short outage whi
 the new pod starts — deliberate, because two Keycloak versions must not run against
 one database schema at the same time. Keycloak upgrades may migrate the schema, so
 confirm the database backup is current first.
+
+### From 0.7.x to 0.8.0 and later
+
+Read [Upgrading from 0.7.x](configuration.md#upgrading-from-07x) first: the image goes before the chart.
 
 ### To 0.7.0: production realm defaults
 
