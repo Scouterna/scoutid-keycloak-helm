@@ -235,12 +235,17 @@ jobs:
           assert 'path: /health/live'                'liveness probe'
           assert 'release: kps'                      'ServiceMonitor selector label'
           assert 'name: KC_DB_PASSWORD'              'DB password env (KCRAW_ is not honoured)'
-          # Upstream publishes no semver tags; a bare x.y.z tag would ErrImagePull.
-          if grep -qE 'image: ghcr\.io/scouterna/scoutid-keycloak:[0-9]+\.[0-9]+\.[0-9]+$' <<<"$out"; then
-            echo "::error::image tag looks like a semver version; upstream only publishes latest and sha-<short>"
+          # Release tags (x.y.z) are ScoutID release numbers. The Keycloak version
+          # (appVersion) is never an image tag: using it by mistake would ErrImagePull.
+          kc=$(sed -n 's/^appVersion: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$CHART/Chart.yaml")
+          if [ -z "$kc" ]; then
+            echo "::error::could not read appVersion from Chart.yaml"
+            fail=1
+          elif grep -qE "image: ghcr\.io/scouterna/scoutid-keycloak:${kc//./\\.}\$" <<<"$out"; then
+            echo "::error::image tag is the Keycloak version $kc, which is not an image tag"
             fail=1
           else
-            echo "ok: image tag is not a non-existent semver tag"
+            echo "ok: image tag is not the Keycloak version ($kc)"
           fi
           exit $fail
 

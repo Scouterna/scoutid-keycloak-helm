@@ -8,14 +8,14 @@ kept terse on purpose; the explanations live here.
 | Value | Default | Notes |
 |---|---|---|
 | `image.repository` | `ghcr.io/scouterna/scoutid-keycloak` | |
-| `image.tag` | `latest` | Required; there is no semver tag upstream |
+| `image.tag` | `latest` | Required; appVersion is not an image tag |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `image.pullSecrets` | `[]` | Needed if the GHCR package is private |
 
 Pin an explicit tag in production. The upstream CI publishes `sha-<short>` on every
-push and `latest` only from the default branch — it never publishes a semver tag, so
-`appVersion` (the Keycloak version *inside* the image) is not a usable tag and the
-chart does not fall back to it. An empty `image.tag` is rejected at render time.
+push, a semver tag (`x.y.z`) for each ScoutID release and `latest` only from the
+default branch. `appVersion` is the Keycloak version *inside* the image, not an image
+tag, so the chart does not fall back to it. An empty `image.tag` is rejected at render time.
 
 ### What is fixed at build time
 

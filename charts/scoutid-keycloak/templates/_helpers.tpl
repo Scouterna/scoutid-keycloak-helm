@@ -43,12 +43,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/*
-Image reference. appVersion is NOT a usable fallback: the upstream repo publishes
-only `latest` and `sha-<short>` tags, so a semver tag would always 404.
+Image reference. appVersion is NOT a usable fallback: it is the Keycloak version,
+while the image's semver tags are ScoutID release numbers, so it would always 404.
 */}}
 {{- define "scoutid-keycloak.image" -}}
 {{- if not .Values.image.tag -}}
-{{- fail "image.tag is required; upstream publishes only `latest` and `sha-<short>` tags (appVersion is not a valid tag)" -}}
+{{- fail "image.tag is required; pin a release (x.y.z), `sha-<short>` or `latest` tag (appVersion is the Keycloak version, not an image tag)" -}}
 {{- end -}}
 {{- printf "%s:%s" .Values.image.repository .Values.image.tag -}}
 {{- end -}}

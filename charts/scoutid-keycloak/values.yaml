@@ -7,8 +7,9 @@ fullnameOverride: ""
 
 image:
   repository: ghcr.io/scouterna/scoutid-keycloak
-  # Upstream publishes only `latest` and `sha-<short>` — there is no semver tag,
-  # so this cannot default to appVersion. Pin a sha- tag for production.
+  # Upstream publishes `latest`, `sha-<short>` and ScoutID release tags (x.y.z).
+  # The ScoutID release number is not the Keycloak version, so this cannot
+  # default to appVersion. Pin a release or sha- tag for production.
   # The ScoutID config needs an image with the multi-account login: see
   # docs/configuration.md#upgrading-from-07x.
   tag: latest
