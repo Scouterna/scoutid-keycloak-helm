@@ -27,6 +27,7 @@ REQUIRED_CLAIMS = {
     "primary_group_no",
     "primary_group_name",
     "group_emails_json",
+    "project_roles",
     "scoutid_relation",
 }
 
@@ -181,7 +182,7 @@ def check_consent(data):
             if key and not (texts.get(lang) or {}).get(key):
                 error(f"scope {scope['name']}: no {lang} text for {key} under localizationTexts")
                 ok = False
-    for scope in ("profile", "email", "phone", "scoutnet-memberships"):
+    for scope in ("profile", "email", "phone", "scoutnet-memberships", "scoutnet-projects"):
         if scope not in {s["name"] for s in yaml.safe_load(data["03-scopes.yaml"])["clientScopes"]
                          if (s.get("attributes") or {}).get("display.on.consent.screen") == "true"}:
             error(f"scope {scope} must be shown on the consent screen")
@@ -208,6 +209,7 @@ def main():
     claims = set()
     realms = set()
     sub_in_profile = False
+    project_roles_in = set()
 
     for name, body in sorted(data.items()):
         inner = yaml.safe_load(body)  # must survive Helm's indentation
@@ -224,6 +226,8 @@ def main():
                 claim = (mapper.get("config") or {}).get("claim.name")
                 if claim:
                     claims.add(claim)
+                if claim == "project_roles":
+                    project_roles_in.add(scope["name"])
         print(f"ok: {name} parsed")
 
     if realms != {"scoutid", "master"}:
@@ -273,6 +277,11 @@ def main():
 
     if not sub_in_profile:
         error("the profile scope lost its sub mapper: clients without the basic scope get access tokens without sub")
+        failed = True
+
+    # In any other scope, services would get the roles without the consent text that says so.
+    if project_roles_in != {"scoutnet-projects"}:
+        error(f"project_roles must come from the scope scoutnet-projects only, got {sorted(project_roles_in)}")
         failed = True
 
     missing = REQUIRED_CLAIMS - claims

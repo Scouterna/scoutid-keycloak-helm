@@ -11,6 +11,7 @@ clients:
       - email
       - phone
       - scoutnet-memberships
+      - scoutnet-projects
 
   # Keep the admin console on the built-in browser flow. browserFlow above points at
   # the ScoutID flow, which authenticates against Scoutnet — without this override
