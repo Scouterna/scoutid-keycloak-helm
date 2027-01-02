@@ -279,6 +279,7 @@ same deployment change**. The chart needs the new image, and the new image needs
 | 0.10.0 | also the multi-account login (provider and theme): it answers `GET /realms/scoutid/scoutid/version` |
 | 0.11.0 | nothing more. Stored tokens are encrypted once the image has a provider release with token encryption; upgrade the chart before that image (see above) |
 | 0.12.0 | nothing more. `scoutid.deploymentName` takes effect with a provider release that reads it |
+| 0.13.0 | nothing more. `project_roles` is left out of the tokens until the image has a provider release that fills it |
 
 Before upgrading:
 
@@ -354,7 +355,8 @@ What it contains:
   flow and used by every service (see [ScoutID login](#scoutid-login)), and the
   `ScoutID post broker login` flow for identity providers (see [data freshness](#data-freshness)).
 - **`03-scopes.yaml`** — the claims contract: `profile`, `email` and `phone` extended
-  with the ScoutID attributes, plus the custom `scoutnet-memberships` scope, the two
+  with the ScoutID attributes, plus the custom scopes `scoutnet-memberships` and
+  `scoutnet-projects` (`project_roles`, the roles on events and courses), the two
   [data freshness](#data-freshness) class scopes and `scoutid-guardian-login` (see
   [Guardian login](#guardian-login)). `profile` also carries `scoutid_relation` (always
   `self` for now), so every service gets it. Every scope shown on the consent screen has a

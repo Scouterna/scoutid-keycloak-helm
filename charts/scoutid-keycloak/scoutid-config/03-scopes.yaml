@@ -268,6 +268,29 @@ clientScopes:
           userinfo.token.claim: "true"
           introspection.token.claim: "true"
 
+  # Roles on Scoutnet projects (events, courses), one "<project id>:<role key>" per value.
+  # A scope of its own: a project's service seldom needs the group roles, and the other way round.
+  - name: scoutnet-projects
+    description: "Roles on Scoutnet projects, such as events and courses"
+    protocol: openid-connect
+    attributes:
+      include.in.token.scope: "true"
+      display.on.consent.screen: "true"
+      consent.screen.text: "${scoutidConsentProjects}"
+    protocolMappers:
+      - name: project_roles
+        protocol: openid-connect
+        protocolMapper: oidc-usermodel-attribute-mapper
+        config:
+          user.attribute: project_roles
+          claim.name: project_roles
+          jsonType.label: String
+          multivalued: "true"
+          id.token.claim: "true"
+          access.token.claim: "true"
+          userinfo.token.claim: "true"
+          introspection.token.claim: "true"
+
   # Security levels. Today a level decides how fresh the data in a client's tokens must be (planned
   # for high: two factors and step-up per login). Assign one as a *default* client scope of the
   # client (console: Clients -> Client scopes); none means "standard".
@@ -289,7 +312,7 @@ clientScopes:
   # Standard scopes declared for their consent screen settings only. Without protocolMappers
   # their mappers stay as Keycloak ships them.
   # `roles` is not shown: these are Keycloak roles, not Scoutnet roles, and users take them
-  # for their memberships. Scoutnet roles are part of scoutnet-memberships.
+  # for their memberships. Scoutnet roles are in scoutnet-memberships and scoutnet-projects.
   - name: roles
     protocol: openid-connect
     attributes:

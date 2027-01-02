@@ -43,6 +43,7 @@ localizationTexts:
     scoutidConsentEmail: Dina e-postadresser (primär, Scouterna och alternativ)
     scoutidConsentPhone: Ditt mobilnummer
     scoutidConsentMemberships: Din primära scoutkår, dina medlemskap och roller i scoutkårer samt kårernas e-postadresser
+    scoutidConsentProjects: Dina roller i Scoutnets projekt, till exempel evenemang och kurser
     scoutidConsentOffline: Förbli inloggad i tjänsten även när du inte använder den
     scoutidStaleData: Dina uppgifter från Scoutnet är för gamla. Logga in med medlemsnummer och lösenord.
   en:
@@ -50,6 +51,7 @@ localizationTexts:
     scoutidConsentEmail: Your email addresses (primary, Scouterna and alternative)
     scoutidConsentPhone: Your mobile number
     scoutidConsentMemberships: Your primary scout group, your memberships and roles in scout groups, and the groups' email addresses
+    scoutidConsentProjects: Your roles on Scoutnet projects, such as events and courses
     scoutidConsentOffline: Stay signed in to the service even when you are not using it
     scoutidStaleData: Your data from Scoutnet is out of date. Log in with your member number and password.
 
@@ -217,6 +219,14 @@ userProfile:
       group: scout
       annotations:
         inputType: textarea
+      permissions:
+        view: [admin, user]
+        edit: [admin]
+
+    - name: project_roles
+      displayName: Roller i projekt
+      group: scout
+      multivalued: true
       permissions:
         view: [admin, user]
         edit: [admin]
